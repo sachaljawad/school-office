@@ -1,0 +1,125 @@
+/* School Office - challans and printed documents */
+/* ---------- Challan (print) ---------- */
+.page{width:297mm;height:210mm;background:#fff;padding:7mm;display:flex;justify-content:center;align-items:stretch;overflow:hidden;color:#111;font-family:Arial,"Segoe UI",sans-serif}
+.copy{flex:1 1 0;max-width:92mm;border:1.3px solid #222;padding:3.5mm;display:flex;flex-direction:column;font-size:8.6pt;line-height:1.3}
+.cut{width:0;border-left:1px dashed #888;margin:0 3.2mm;position:relative}
+.copy-tag{align-self:flex-end;background:#222;color:#fff;font-size:.87em;font-weight:700;letter-spacing:.6px;padding:1mm 2.4mm;border-radius:1mm;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sch{display:flex;align-items:center;gap:2.5mm;margin:1.5mm 0 2mm;padding-bottom:2mm;border-bottom:1.3px solid #222}
+.sch img{width:13mm;height:13mm;object-fit:contain}
+.sch .t{flex:1;text-align:center}
+.sch .t b{display:block;font-size:1.34em;line-height:1.15}
+.sch .t span{display:block;font-size:.86em;color:#333}
+.bank{border:1px solid #444;padding:1.4mm 2mm;margin-bottom:2mm;font-size:.93em;background:#f2f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bank div{display:flex;gap:2mm}
+.bank div i{font-style:normal;color:#444;min-width:17mm}
+.kv{display:grid;grid-template-columns:1fr 1fr;border:1px solid #444;border-bottom:0;margin-bottom:2mm}
+.kv>div{padding:1.1mm 1.8mm;border-bottom:1px solid #444}
+.kv>div:nth-child(odd){border-right:1px solid #444}
+.kv i{font-style:normal;color:#444;display:block;font-size:.81em}
+.kv b{font-size:1em}
+.kv .full{grid-column:1/-1;border-right:0!important}
+table.fees{width:100%;border-collapse:collapse;margin-bottom:2mm}
+table.fees th,table.fees td{border:1px solid #444;padding:1.1mm 1.8mm}
+table.fees th{background:#e9e9e9;font-size:.9em;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.fees td.a,table.fees th.a{text-align:right;white-space:nowrap}
+table.fees td.sn,table.fees th.sn{width:7mm;text-align:center}
+table.fees tr.tot td{font-weight:700;font-size:1.09em;background:#f2f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.words{font-size:.9em;margin-bottom:1.6mm}
+.late{border:1px dashed #444;padding:1.2mm 1.8mm;font-size:.93em;margin-bottom:2mm}
+.notes{font-size:.81em;color:#222;white-space:pre-line}
+.copy.dense table.fees th,.copy.dense table.fees td{padding:.6mm 1.6mm}
+.copy.dense .kv>div{padding:.7mm 1.8mm}
+.copy.dense .sign{padding-top:6mm}
+.copy.xdense .bank{padding:.8mm 2mm}
+.copy.xdense .sch{margin:1mm 0 1.4mm;padding-bottom:1.4mm}
+.sign{margin-top:auto;display:flex;justify-content:space-between;gap:6mm;padding-top:8mm}
+.sign div{flex:1;border-top:1px solid #222;text-align:center;font-size:.86em;padding-top:.8mm}
+
+/* ---------- Printed documents (receipts, reports, payslips) ---------- */
+#printArea{display:none}
+@media print{
+  body.print-doc > *:not(#printArea){display:none!important}
+  body.print-doc #printArea{display:block}
+}
+.doc{font-family:Arial,"Segoe UI",sans-serif;color:#111;font-size:10pt;line-height:1.35}
+.doc h1{font-size:14pt;margin:0}
+.doc h2{font-size:11.5pt;margin:12px 0 6px;border-bottom:1.2px solid #222;padding-bottom:3px}
+.doc .dh{display:flex;align-items:center;gap:12px;border-bottom:1.5px solid #222;padding-bottom:6px;margin-bottom:8px}
+.doc .dh img{width:16mm;height:16mm;object-fit:contain}
+.doc .dh .t{flex:1}
+.doc .dh .t span{display:block;font-size:8.5pt;color:#333}
+.doc .dh .ttl{text-align:right}
+.doc .dh .ttl b{display:block;font-size:12pt;letter-spacing:.5px}
+.doc .dh .ttl span{font-size:8.5pt;color:#333}
+.doc table.dt{width:100%;border-collapse:collapse;margin-bottom:6px}
+.doc table.dt th,.doc table.dt td{border:1px solid #555;padding:3px 6px;text-align:left;vertical-align:top}
+.doc table.dt th{background:#eaeaea;font-size:9pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc table.dt .r{text-align:right;white-space:nowrap}
+.doc table.dt tr.tot td{font-weight:700;background:#f2f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc .kvd{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;margin-bottom:8px}
+.doc .kvd div{display:flex;gap:6px;border-bottom:1px dotted #999;padding:2px 0}
+.doc .kvd i{font-style:normal;color:#444;min-width:30mm}
+.doc .boxes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 4px}
+.doc .boxes div{border:1px solid #555;padding:5px 7px}
+.doc .boxes span{display:block;font-size:8pt;color:#444}
+.doc .boxes b{font-size:11.5pt}
+.doc .sig{display:flex;justify-content:space-between;gap:20mm;margin-top:14mm}
+.doc .sig div{flex:1;border-top:1px solid #222;text-align:center;font-size:8.5pt;padding-top:2px}
+.doc .half{height:131mm;overflow:hidden;position:relative;padding-top:1mm}
+.doc .cutline{border-top:1px dashed #777;margin:3mm 0;height:0}
+.doc .copylbl{display:inline-block;font-size:7.5pt;font-weight:700;border:1px solid #222;padding:0 6px;text-transform:uppercase;margin-bottom:2mm}
+.doc .bigamt{border:1.5px solid #222;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;margin:6px 0}
+.doc .bigamt b{font-size:14pt}
+.doc .muted{color:#555;font-size:8.5pt}
+.doc .pb{break-after:page;page-break-after:always}
+.doc .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media print{
+  body{background:#fff}
+  .no-print{display:none!important}
+  main{padding:0;max-width:none}
+  #panel-preview{display:block!important}
+  .pages{gap:0;padding:0;display:block}
+  .page{box-shadow:none;page-break-after:always;break-after:page}
+  .page:last-child{page-break-after:auto;break-after:auto}
+}
+/* ---------- Urdu labels on printouts ---------- */
+.ur{font-family:"Jameel Noori Nastaleeq","Noto Nastaliq Urdu","Urdu Typesetting","Segoe UI","Noto Naskh Arabic",Tahoma,Arial,sans-serif;direction:rtl;unicode-bidi:isolate}
+.copy .ur,.doc .ur{font-size:.92em;font-weight:400;color:#333}
+.doc .ur-body{direction:rtl;text-align:right;font-size:14pt;line-height:2.1}
+
+/* ---------- Certificates ---------- */
+.cert{border:3px double #222;padding:12mm 14mm;min-height:250mm;position:relative}
+.cert .dh{border-bottom:0;justify-content:center;text-align:center;flex-direction:column}
+.cert .dh .t{text-align:center}
+.cert .dh h1{font-size:18pt}
+.cert .ctitle{text-align:center;font-size:17pt;font-weight:700;letter-spacing:1px;margin:6mm 0 2mm;text-decoration:underline}
+.cert .cno{display:flex;justify-content:space-between;font-size:10pt;margin:6mm 0}
+.cert .body{font-size:12.5pt;line-height:2;text-align:justify}
+.cert .fields td{padding:2.2mm 2mm;border-bottom:1px dotted #777;font-size:11.5pt}
+.cert .fields td:first-child{width:62mm;color:#333}
+.cert .sig{margin-top:30mm}
+.cert .photo{position:absolute;right:14mm;top:40mm;width:26mm;height:32mm;border:1px solid #555;object-fit:cover}
+
+/* ---------- ID cards (10 per A4) ---------- */
+.idgrid{display:grid;grid-template-columns:85.6mm 85.6mm;grid-auto-rows:54mm;gap:3mm 6mm;justify-content:center}
+.idc{border:1px solid #333;border-radius:3mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;font-family:Arial,sans-serif}
+.idc .ih{background:#14213d;color:#fff;display:flex;align-items:center;gap:2mm;padding:1.6mm 2.5mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.idc .ih img{width:8mm;height:8mm;object-fit:contain;background:#fff;border-radius:1mm}
+.idc .ih b{font-size:8.5pt;line-height:1.1;display:block}
+.idc .ih span{font-size:6pt;opacity:.85}
+.idc .ib{flex:1;display:flex;gap:2.5mm;padding:2mm 2.5mm}
+.idc .ph{width:19mm;height:24mm;border:1px solid #999;object-fit:cover;flex:none;display:grid;place-items:center;font-size:12pt;color:#777;background:#f2f2f2}
+.idc .if{font-size:7pt;line-height:1.45;flex:1;min-width:0}
+.idc .if div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idc .if i{font-style:normal;color:#555;display:inline-block;min-width:13mm}
+.idc .if .nm{font-size:9pt;font-weight:700;margin-bottom:.6mm}
+.idc .ifoot{display:flex;justify-content:space-between;font-size:6pt;padding:0 2.5mm 1.4mm;color:#333}
+.idc .tag{background:#e8eefc;color:#14213d;font-weight:700;font-size:6pt;padding:.4mm 1.5mm;border-radius:1mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* ---------- Result cards ---------- */
+.rcard{min-height:270mm;display:flex;flex-direction:column}
+.rcard .boxes{grid-template-columns:repeat(5,1fr)}
+.rcard .grade-big{font-size:20pt}
+.doc table.dt td.c,.doc table.dt th.c{text-align:center}
+.doc .fail{color:#b42318;font-weight:700}
+.doc{padding:0 1px}

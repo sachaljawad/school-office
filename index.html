@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Office</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/print.css">
+<style id="pageSize">@page{size:A4 landscape;margin:0}</style>
+</head>
+<body class="loading">
+
+<header class="topbar no-print">
+  <div class="brand">
+    <b>School Office</b>
+    <span id="brandSchool"></span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="home">Home</button>
+    <button class="tab" data-tab="students">Students</button>
+    <button class="tab" data-tab="preview">Challans</button>
+    <button class="tab" data-tab="attendance">Attendance</button>
+    <button class="tab" data-tab="exams">Exams</button>
+    <button class="tab" data-tab="finance">Finance</button>
+    <button class="tab" data-tab="payroll">Payroll</button>
+    <button class="tab" data-tab="settings">Setup</button>
+  </nav>
+  <div class="top-right">
+    <button class="backupbtn" id="backupBtn" data-backup title="Back up now">Back up</button>
+    <button class="sync-pill" id="syncPill" title="Online sync"><i></i><span>Local only</span></button>
+    <button class="lockbtn" id="lockBtn" hidden title="Lock Finance and Payroll">Lock</button>
+  </div>
+</header>
+<div class="banner no-print" id="bkBanner" hidden><b id="bkText"></b> Make a backup so the school's records are safe if this computer has a problem.<span class="grow"></span><button class="btn sm primary" data-backup>Back up now</button><button class="btn sm" id="bkLater">Remind me later</button></div>
+
+<main>
+
+  <!-- ======================= HOME ======================= -->
+  <section class="panel active no-print" id="panel-home">
+    <div class="home-head">
+      <div><h1 id="homeHello">Assalam-o-Alaikum</h1><p class="sub" id="homeDate"></p></div>
+      <div class="quick">
+        <button class="btn primary big" id="qPay">Receive a fee payment</button>
+        <button class="btn big" data-goto="attendance">Mark attendance</button>
+        <button class="btn big" id="qAdmit">New admission</button>
+        <button class="btn big" data-goto="preview">Print challans</button>
+      </div>
+    </div>
+    <div class="kpis" id="homeKpis"></div>
+    <div class="two">
+      <div class="card"><div class="card-h"><h2>Fees due soon &amp; overdue</h2><button class="btn sm" data-hgo="fees">Open Fee Collection</button></div><div id="homeDue"></div></div>
+      <div class="card"><div class="card-h"><h2>Today</h2></div><div id="homeToday"></div></div>
+    </div>
+    <div class="card"><div class="card-h"><h2>Recent activity</h2><button class="btn sm" data-hgo="log">Full change log</button></div><div id="homeLog"></div></div>
+  </section>
+  <!-- ======================= 1. SETTINGS ======================= -->
+  <section class="panel no-print" id="panel-settings">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="school">School &amp; Challan</button>
+      <button class="subtab" data-sub="structure">Fee Structure</button>
+      <button class="subtab" data-sub="conc">Concessions</button>
+      <button class="subtab" data-sub="msg">Messages &amp; Receipts</button>
+      <button class="subtab" data-sub="sec">PIN &amp; Backup</button>
+      <button class="subtab" data-sub="sync">Online Sync</button>
+      <button class="subtab" data-sub="log">Change Log</button>
+    </div>
+    <div class="spanel active" data-sp="school">
+    <div class="card">
+      <h2>School information</h2>
+      <p class="sub">Printed at the top of every challan. Saved automatically.</p>
+      <div class="form-grid">
+        <div class="field"><label>School name</label><input data-s="schoolName"></div>
+        <div class="field"><label>Address</label><input data-s="address"></div>
+        <div class="field"><label>Phone / Email</label><input data-s="phone"></div>
+        <div class="field">
+          <label>School logo (optional)</label>
+          <div class="logo-row">
+            <div class="logo-prev" id="logoPrev">No logo</div>
+            <label class="btn">Choose image<input type="file" id="logoFile" accept="image/*" hidden></label>
+            <button class="btn danger" id="logoRemove">Remove</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Bank details</h2>
+      <p class="sub">Where parents deposit the fee.</p>
+      <div class="form-grid">
+        <div class="field"><label>Bank name</label><input data-s="bankName"></div>
+        <div class="field"><label>Branch</label><input data-s="branch"></div>
+        <div class="field"><label>Account title</label><input data-s="accTitle"></div>
+        <div class="field"><label>Account number</label><input data-s="accNo"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>This challan run</h2>
+      <p class="sub">Change these each month before printing.</p>
+      <div class="form-grid">
+        <div class="field"><label>Fee month</label><input data-s="feeMonth" placeholder="e.g. December 2026"></div>
+        <div class="field"><label>Issue date</label><input type="date" data-s="issueDate"></div>
+        <div class="field"><label>Due date</label><input type="date" data-s="dueDate"></div>
+        <div class="field"><label>Late fine after due date</label><select data-s="fineMode"><option value="fixed">Fixed amount</option><option value="daily">Per day late</option></select></div>
+        <div class="field"><label>Fine amount</label><input data-s="lateFine" inputmode="decimal"><small>Fixed amount, or amount per day. 0 = no fine.</small></div>
+        <div class="field"><label>Maximum fine (per-day fines)</label><input data-s="fineCap" inputmode="decimal" placeholder="No maximum"></div>
+        <div class="field"><label>Starting challan number</label><input data-s="startNo" inputmode="numeric"><small>Used for students whose Challan No is blank.</small></div>
+        <div class="field"><label>Currency label</label><input data-s="currency"></div>
+        <div class="field"><label>Printout language</label><select data-s="printLang"><option value="en">English</option><option value="both">English + Urdu labels</option></select><small>Challans, receipts, result cards and statements.</small></div>
+        <div class="field"><label>Academic session starts on</label><input type="date" data-s="sessionStart"><small>Used for attendance totals.</small></div>
+        <div class="field"><label>Your name (on this computer)</label><input id="deviceUser" placeholder="e.g. Ahmed (Accounts)"><small>Shown in the change log.</small></div>
+        <div class="field wide"><label>Copies on each page (comma separated, up to 3)</label><input data-s="copies"></div>
+        <div class="field wide"><label>Notes / instructions printed on challan</label><textarea rows="3" data-s="notes"></textarea></div>
+        <div class="field wide">
+          <label class="check"><input type="checkbox" data-s="showZero"> Show fee items with zero or blank amount on challans</label>
+          <small>Leave unticked so each challan only lists the fees that apply to that student.</small>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn primary big" data-goto="students">Next: Students &rarr;</button></div>
+    </div>
+
+    <!-- ---------- Fee structure ---------- -->
+    <div class="spanel" data-sp="structure">
+      <div class="card">
+        <h2>Fee structure by class</h2>
+        <p class="sub">Set each class's fees once. When you type a class for a new student, these amounts are filled in automatically. Leave a cell blank if that fee does not apply to the class.</p>
+        <div class="toolbar">
+          <input id="fsNewClass" placeholder="Class name, e.g. Nursery" style="border:1px solid var(--line);border-radius:7px;padding:7px 10px">
+          <button class="btn" id="fsAddClass">+ Add class</button>
+          <button class="btn" id="fsFromStudents">Add all classes from student list</button>
+          <span class="grow"></span>
+          <button class="btn" id="fsFillBlank">Fill blank fees of students</button>
+          <button class="btn primary" id="fsApplyAll">Apply to all students</button>
+        </div>
+        <div class="grid-wrap" id="fsWrap" style="max-height:none;min-height:0"></div>
+        <div class="hint"><b>Fill blank fees</b> only fills empty cells in Students &amp; Fees. <b>Apply to all students</b> replaces the amounts of every student whose class is listed here (only for fees filled in above), e.g. after a fee increase.</div>
+      </div>
+      <div class="card">
+        <h2>When each fee is charged</h2>
+        <p class="sub">Most fees are charged every month. Annual charges or exam fees can be charged only in certain months, and admission or security fees just once. The fee month in "School &amp; Challan" decides what goes on each challan.</p>
+        <div id="calWrap"></div>
+      </div>
+    </div>
+
+    <!-- ---------- Concessions ---------- -->
+    <div class="spanel" data-sp="conc">
+      <div class="card">
+        <h2>Concessions &amp; discounts</h2>
+        <p class="sub">Create discount types once, then choose one in the <b>Concession</b> column for a student. You can also type a percentage (e.g. <b>25%</b>) or an amount (e.g. <b>500</b>) straight into that column. The discount is shown on the challan as a separate line.</p>
+        <div id="ccList"></div>
+        <h2 style="margin-top:18px" id="ccFormTitle">Add a concession type</h2>
+        <form class="ex-form" id="ccForm">
+          <div class="field"><label>Name</label><input id="ccName" required placeholder="e.g. Sibling Discount"></div>
+          <div class="field"><label>Type</label><select id="ccKind"><option value="pct">Percentage (%)</option><option value="amt">Fixed amount</option></select></div>
+          <div class="field"><label>Value</label><input id="ccValue" inputmode="decimal" required placeholder="e.g. 10"></div>
+          <div class="field"><label>Discount on</label><select id="ccTarget"></select></div>
+          <div class="field" style="grid-column:span 2"><label>When to apply</label><select id="ccAuto"><option value="none">Only to students I choose</option><option value="sibling">Automatically to younger siblings</option></select></div>
+          <div class="ex-actions"><button class="btn primary" type="submit" id="ccSave">Add</button><button class="btn" type="button" id="ccCancel" style="display:none">Cancel</button></div>
+        </form>
+        <div class="hint">Siblings are matched by the <b>same father name and the same parent phone number</b>. The child in the highest class pays the full fee; younger brothers and sisters get the discount. A concession chosen for a student always takes priority.</div>
+      </div>
+    </div>
+
+    <!-- ---------- Messages & receipts ---------- -->
+    <div class="spanel" data-sp="msg">
+      <div class="card">
+        <h2>WhatsApp messages</h2>
+        <p class="sub">The wording used for WhatsApp messages. Words in {curly brackets} are filled in for each student automatically.</p>
+        <div class="toolbar"><button class="btn" type="button" id="msgUrdu">Use Urdu messages</button><button class="btn" type="button" id="msgEnglish">Use English messages</button></div>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr">
+          <div class="field"><label>Fee reminder</label><textarea rows="7" data-s="waReminder"></textarea><small>{father} {name} {class} {amount} {months} {due} {school}</small></div>
+          <div class="field"><label>Payment receipt</label><textarea rows="7" data-s="waReceipt"></textarea><small>{father} {name} {class} {paid} {date} {receipt} {month} {balance} {school}</small></div>
+          <div class="field"><label>Absent from school</label><textarea rows="5" data-s="waAbsent"></textarea><small>{father} {name} {class} {date} {school}</small></div>
+          <div class="field"><label>Exam result</label><textarea rows="5" data-s="waResult"></textarea><small>{father} {name} {class} {exam} {obtained} {total} {percent} {grade} {position} {school}</small></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Receipts</h2>
+        <p class="sub">Every payment gets its own receipt number automatically.</p>
+        <div class="form-grid">
+          <div class="field"><label>Receipt number prefix</label><input data-s="receiptPrefix"></div>
+          <div class="field"><label>Next receipt number</label><input data-s="receiptNext" inputmode="numeric"></div>
+          <div class="field"><label>Next certificate number</label><input data-s="certNext" inputmode="numeric"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- PIN & backup ---------- -->
+    <div class="spanel" data-sp="sec">
+      <div class="card">
+        <h2>PIN lock for Finance and Payroll</h2>
+        <p class="sub">When a PIN is set, the Finance and Staff &amp; Payroll tabs ask for it before opening. Challans and the student list stay open for everyone.</p>
+        <div id="pinBox"></div>
+      </div>
+      <div class="card">
+        <h2>Backup</h2>
+        <p class="sub">One backup file holds everything: settings, students, fee records, expenses and payroll. Each time you back up, the app saves over the same file, so there is only ever one backup file to keep. The first time, you choose where it lives (you can make a new folder, for example “School Office Backup”, on a USB drive or in Documents). You can also press <b>Back up</b> at the top of any screen. The file is also how you move the app to a new computer.</p>
+        <div class="toolbar">
+          <button class="btn primary" data-backup>Back up now</button>
+          <button class="btn" id="bkChange">Change backup file</button>
+          <button class="btn" id="bkCopy">Save a copy elsewhere</button>
+          <label class="btn">Restore from a backup file<input type="file" class="restoreInput" accept=".json" hidden></label>
+        </div>
+        <p class="status" id="lastBackupTxt"></p>
+        <div class="field" style="max-width:260px"><label>Remind me to make a backup every</label>
+          <select data-s="backupDays"><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="0">Never remind me</option></select></div>
+      </div>
+    </div>
+
+    <!-- ---------- Online sync ---------- -->
+    <div class="spanel" data-sp="sync">
+      <div class="card">
+        <h2>Online sync</h2>
+        <p class="sub">Keep the school's data online for free, so several computers can use it and nothing is lost if a computer breaks. The app keeps working without internet and catches up when the connection is back.</p>
+        <div id="syncBox"></div>
+      </div>
+      <div class="card">
+        <h2>How to set it up (one time, about 10 minutes)</h2>
+        <ol class="steps">
+          <li>Go to <b>supabase.com</b> and create a free account (no card needed). Click <b>New project</b>, give it a name like "My School", choose a strong database password and the region <b>closest to Pakistan</b> (e.g. Mumbai or Singapore).</li>
+          <li>Open <b>SQL Editor</b> &rarr; <b>New query</b>. Open the file <b>supabase-setup.sql</b> from this app's folder in Notepad, change the email address at the bottom to the staff emails that will sign in, copy everything into Supabase and press <b>Run</b>.</li>
+          <li>Open <b>Authentication</b> &rarr; <b>Users</b> &rarr; <b>Add user</b> &rarr; <b>Create new user</b> for each of those emails with a password (tick "Auto confirm user"). <b>Every one of these emails must also be listed in the SQL file from the previous step.</b> The user list and the members list are separate; to add someone later, run <code>insert into public.members (email) values ('name@gmail.com') on conflict do nothing;</code> in the SQL Editor.</li>
+          <li>Open <b>Authentication</b> &rarr; <b>Sign In / Providers</b> and turn <b>off</b> "Allow new users to sign up", so nobody else can create an account.</li>
+          <li><b>Owner, once:</b> find the <b>Project URL</b> (the <b>Connect</b> button at the top of the project, or <b>Project Settings</b> &rarr; <b>Data API</b>) and the <b>publishable key</b> (<b>Project Settings</b> &rarr; <b>API Keys</b>). Open the file <b>config.js</b> in this app's folder with Notepad, paste them between the quotes, save, and reload this page. After that, staff only type their email and password. (If you leave config.js blank, the boxes above ask for the URL and key instead.)</li>
+          <li>On every other computer: copy this app folder, open it and sign in with that computer's user. Everything downloads automatically.</li>
+        </ol>
+        <p class="hint">Free Supabase projects are paused after a week without use (e.g. long holidays). Your data is kept; open the project on supabase.com and click "Restore". This computer always keeps its own copy, so work can continue meanwhile.</p>
+      </div>
+    </div>
+
+    <!-- ---------- Change log ---------- -->
+    <div class="spanel" data-sp="log">
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">Change log</h2>
+          <span class="grow"></span>
+          <input type="search" id="lgSearch" placeholder="Search...">
+          <input type="month" id="lgMonth">
+          <button class="btn" id="lgExport">Export to Excel</button>
+        </div>
+        <p class="sub">Every payment, deletion and important change is recorded here with the date, time and who did it. Entries cannot be edited or deleted.</p>
+        <div class="grid-wrap" id="lgWrap" style="max-height:calc(100vh - 300px)"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 2. STUDENTS ======================= -->
+  <section class="panel no-print" id="panel-students">
+    <div class="card">
+      <div class="toolbar">
+        <button class="btn primary" id="admitBtn">+ New admission</button>
+        <label class="btn">Import Excel / CSV<input type="file" id="importFile" accept=".xlsx,.xlsm,.csv" hidden></label>
+        <button class="btn" id="exportBtn">Export to Excel</button>
+        <button class="btn" id="templateBtn">Download blank template</button>
+        <span class="sep"></span>
+        <button class="btn" id="addRowBtn">+ Quick add row</button>
+        <button class="btn" id="feeBtn">+ Add / set fee item</button>
+        <button class="btn danger" id="delSelBtn">Delete selected</button>
+        <span class="grow"></span>
+        <input type="search" id="search" placeholder="Search name, roll no...">
+        <select id="classFilter"><option value="">All classes</option></select>
+        <select id="statusFilter"><option value="">Studying</option><option value="left">Left school</option><option value="all">All students</option></select>
+      </div>
+      <div class="grid-wrap" id="gridWrap"></div>
+      <div class="toolbar" style="margin:10px 0 0">
+        <span class="status" id="gridStatus"></span>
+        <span class="grow"></span>
+        <button class="btn" id="idBtn">Print ID cards</button>
+        <button class="btn" id="promoBtn">Year-end promotion</button>
+        <button class="btn danger" id="clearAllBtn">Clear all students</button>
+        <button class="btn primary big" data-goto="preview">Next: Generate challans &rarr;</button>
+      </div>
+      <div class="hint">Tip: you can copy a block of cells from Excel and paste it into any cell here. Press Enter to move down. Blank Challan No cells are numbered automatically.</div>
+    </div>
+  </section>
+
+  <!-- ======================= 3. PREVIEW ======================= -->
+  <section class="panel" id="panel-preview">
+    <div class="card no-print">
+      <div class="toolbar" style="margin-bottom:14px">
+        <label class="status">Generate challans for</label>
+        <select id="scope"></select>
+        <span class="grow"></span>
+        <label class="check" title="Adds these challans to Finance > Fee Collection so you can track payments"><input type="checkbox" id="recFin"> Record in Finance when printing</label>
+        <button class="btn" id="recOnlyBtn">Record in Finance only</button>
+        <button class="btn primary big" id="printBtn">Print / Save as PDF</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="hint">In the print window choose <b>Landscape</b>, paper <b>A4</b>, margins <b>None</b>, and tick <b>Background graphics</b>. To get a PDF, choose "Save as PDF" as the printer.</div>
+    </div>
+    <div class="pages" id="pages"></div>
+  </section>
+
+
+  <!-- ======================= ATTENDANCE ======================= -->
+  <section class="panel no-print" id="panel-attendance">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="stu">Students</button>
+      <button class="subtab" data-sub="staff">Staff</button>
+      <button class="subtab" data-sub="reg">Monthly Register</button>
+    </div>
+    <div class="spanel active" data-sp="stu">
+      <div class="card">
+        <div class="toolbar">
+          <div class="day-nav"><button class="btn" id="atPrev">&larr;</button><input type="date" id="atDate"><button class="btn" id="atNext">&rarr;</button><button class="btn" id="atToday">Today</button></div>
+          <select id="atClass"></select>
+          <span class="grow"></span>
+          <button class="btn" id="atAllP">Everyone present</button>
+          <button class="btn" id="atHoliday">Mark as holiday</button>
+          <button class="btn wa-btn" id="atWa">WhatsApp absent students</button>
+        </div>
+        <div class="strip" id="atSummary"></div>
+        <div id="atList"></div>
+        <div class="hint">Click P (present), A (absent), L (leave) or T (late). Everything is saved as you click. Use the arrow keys to move between days.</div>
+      </div>
+    </div>
+    <div class="spanel" data-sp="staff">
+      <div class="card">
+        <div class="toolbar">
+          <div class="day-nav"><button class="btn" id="saPrev">&larr;</button><input type="date" id="saDate"><button class="btn" id="saNext">&rarr;</button><button class="btn" id="saToday">Today</button></div>
+          <span class="grow"></span>
+          <button class="btn" id="saAllP">Everyone present</button>
+        </div>
+        <div class="strip" id="saSummary"></div>
+        <div id="saList"></div>
+        <div class="hint">P present, A absent (salary is deducted), H half day, L paid leave, T late. Use "Deductions from attendance" on the salary sheet to apply absences.</div>
+      </div>
+    </div>
+    <div class="spanel" data-sp="reg">
+      <div class="card">
+        <div class="toolbar">
+          <input type="month" id="rgMonth">
+          <select id="rgWho"></select>
+          <span class="grow"></span>
+          <button class="btn primary" id="rgPrint">Print register</button>
+        </div>
+        <div class="grid-wrap" id="rgWrap" style="max-height:calc(100vh - 260px)"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= EXAMS ======================= -->
+  <section class="panel no-print" id="panel-exams">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="marks">Marks Entry</button>
+      <button class="subtab" data-sub="results">Results &amp; Cards</button>
+      <button class="subtab" data-sub="exams">Exams</button>
+      <button class="subtab" data-sub="subjects">Subjects &amp; Grades</button>
+    </div>
+    <div class="spanel active" data-sp="marks">
+      <div class="card">
+        <div class="toolbar">
+          <select id="mkExam"></select><select id="mkClass"></select>
+          <span class="grow"></span>
+          <span class="status" id="mkSaved"></span>
+        </div>
+        <div class="grid-wrap" id="mkWrap" style="max-height:calc(100vh - 260px)"></div>
+        <div class="hint">Type the marks obtained. Type <b>A</b> for absent. Change a subject's total marks in the header. Press Enter to move down.</div>
+      </div>
+    </div>
+    <div class="spanel" data-sp="results">
+      <div class="card">
+        <div class="toolbar">
+          <select id="rsExam"></select><select id="rsClass"></select>
+          <span class="grow"></span>
+          <button class="btn wa-btn" id="rsWa">Send results on WhatsApp</button>
+          <button class="btn" id="rsSheet">Print result sheet</button>
+          <button class="btn primary" id="rsCards">Print result cards</button>
+        </div>
+        <div class="strip" id="rsSummary"></div>
+        <div class="grid-wrap" id="rsWrap" style="max-height:calc(100vh - 300px)"></div>
+        <div class="hint">Positions, grades and remarks are worked out automatically. You can change a student's remarks in the table before printing.</div>
+      </div>
+    </div>
+    <div class="spanel" data-sp="exams">
+      <div class="card">
+        <h2>Create an exam</h2>
+        <form class="ex-form" id="exmForm">
+          <div class="field" style="grid-column:span 2"><label>Exam name</label><input id="exmName" required placeholder="e.g. Mid Term Examination 2026"></div>
+          <div class="field"><label>Start date</label><input type="date" id="exmDate"></div>
+          <div class="ex-actions"><button class="btn primary" type="submit">Create exam</button></div>
+        </form>
+      </div>
+      <div class="card"><h2>Exams</h2><div id="exmList"></div></div>
+    </div>
+    <div class="spanel" data-sp="subjects">
+      <div class="two">
+        <div class="card">
+          <h2>Subjects by class</h2>
+          <p class="sub">Each class's subjects and total marks. New exams use these.</p>
+          <div class="toolbar"><select id="sbClass"></select><span class="grow"></span><button class="btn" id="sbCopyAll">Copy to all classes</button></div>
+          <div id="sbList"></div>
+          <div class="toolbar" style="margin-top:10px">
+            <input id="sbNew" placeholder="Subject name" style="border:1px solid var(--line);border-radius:7px;padding:7px 10px">
+            <input id="sbNewTotal" placeholder="Total" value="100" inputmode="numeric" style="width:80px;border:1px solid var(--line);border-radius:7px;padding:7px 10px">
+            <button class="btn" id="sbAdd">+ Add subject</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Grades</h2>
+          <p class="sub">Minimum percentage for each grade, highest first.</p>
+          <div id="grList"></div>
+          <div class="field" style="max-width:220px;margin-top:10px"><label>Pass marks in each subject (%)</label><input data-s="passPct" inputmode="numeric"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 4. FINANCE ======================= -->
+  <section class="panel no-print" id="panel-finance">
+    <div class="subtabs">
+      <button class="subtab active" data-ftab="overview">Overview</button>
+      <button class="subtab" data-ftab="fees">Fee Collection</button>
+      <button class="subtab" data-ftab="cash">Daily Cash</button>
+      <button class="subtab" data-ftab="expenses">Expenses</button>
+    </div>
+
+    <!-- ---------- Overview ---------- -->
+    <div class="fpanel active" id="fp-overview">
+      <div class="toolbar">
+        <label class="status">Period</label>
+        <select id="ovPeriod"></select>
+        <span class="grow"></span>
+        <button class="btn primary" id="ovReport">Print monthly report</button>
+        <button class="btn" data-backup>Back up now</button>
+        <label class="btn">Restore backup<input type="file" class="restoreInput" accept=".json" hidden></label>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div class="two">
+        <div class="card">
+          <h2>Fees collected vs expenses</h2>
+          <p class="sub">Last 6 months, by payment / expense date</p>
+          <div class="legend"><span><i style="background:var(--s1)"></i>Fees collected</span><span><i style="background:var(--s2)"></i>Expenses</span></div>
+          <div id="chartMonthly"></div>
+          <table class="list" id="monthlyTable" style="margin-top:10px"></table>
+        </div>
+        <div class="card">
+          <h2>Expenses by category</h2>
+          <p class="sub" id="catSub"></p>
+          <div id="catBars"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:6px">
+          <div><h2>Students with outstanding dues</h2><p class="sub" style="margin:0">Unpaid balances across all recorded challans</p></div>
+          <span class="grow"></span>
+          <button class="btn" data-fgo="fees">Open Fee Collection &rarr;</button>
+        </div>
+        <div id="duesList"></div>
+      </div>
+    </div>
+
+    <!-- ---------- Fee collection ---------- -->
+    <div class="fpanel" id="fp-fees">
+      <div class="card">
+        <div class="toolbar">
+          <select id="fcMonth"></select>
+          <select id="fcClass"></select>
+          <select id="fcStatus">
+            <option value="">All statuses</option>
+            <option value="due">Not fully paid</option>
+            <option value="overdue">Overdue</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="partial">Partly paid</option>
+            <option value="paid">Paid</option>
+            <option value="carried">Carried forward</option>
+          </select>
+          <input type="search" id="fcSearch" placeholder="Search name, roll, challan...">
+          <span class="grow"></span>
+          <button class="btn primary" id="fcFind">Receive payment</button>
+          <button class="btn" id="fcBulkPaid">Mark selected as paid</button>
+          <button class="btn wa-btn" id="fcWa">WhatsApp reminders</button>
+          <button class="btn" id="fcCarry" title="Put each student's unpaid balance into the Arrears column for the next challans">Carry dues to Arrears</button>
+          <button class="btn" id="fcExport">Export to Excel</button>
+        </div>
+        <div class="strip" id="fcSummary"></div>
+        <div class="grid-wrap" id="fcWrap" style="max-height:calc(100vh - 330px)"></div>
+        <div class="toolbar" style="margin:10px 0 0">
+          <span class="hint" style="margin:0">Challans are added here automatically when you print them in step 3. Click a paid amount to see or undo payments.</span>
+          <span class="grow"></span>
+          <button class="btn danger" id="fcDelMonth">Delete this month's records</button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ---------- Daily cash ---------- -->
+    <div class="fpanel" id="fp-cash">
+      <div class="toolbar">
+        <div class="day-nav">
+          <button class="btn" id="cashPrev" title="Previous day">&larr;</button>
+          <input type="date" id="cashDate">
+          <button class="btn" id="cashNext" title="Next day">&rarr;</button>
+          <button class="btn" id="cashToday">Today</button>
+        </div>
+        <span class="grow"></span>
+        <button class="btn primary" id="cashPrint">Print closing sheet</button>
+      </div>
+      <div class="kpis" id="cashKpis"></div>
+      <div class="two">
+        <div class="card"><h2>Fees received</h2><p class="sub" id="cashFeeSub"></p><div id="cashFees"></div></div>
+        <div class="card"><h2>Expenses paid</h2><p class="sub" id="cashExpSub"></p><div id="cashExps"></div></div>
+      </div>
+    </div>
+
+    <!-- ---------- Expenses ---------- -->
+    <div class="fpanel" id="fp-expenses">
+      <div class="card">
+        <h2 id="exFormTitle">Add an expense</h2>
+        <p class="sub">Salaries, rent, bills, supplies... anything the school pays for.</p>
+        <form class="ex-form" id="exForm">
+          <div class="field"><label>Date</label><input type="date" id="exDate" required></div>
+          <div class="field"><label>Category</label><input id="exCat" list="catList" required placeholder="Choose or type"></div>
+          <div class="field" style="grid-column:span 2"><label>Description</label><input id="exDesc" placeholder="e.g. Electricity bill October"></div>
+          <div class="field"><label>Paid to</label><input id="exTo" placeholder="e.g. LESCO"></div>
+          <div class="field"><label>Amount</label><input id="exAmt" inputmode="decimal" required></div>
+          <div class="field"><label>Paid by</label><select id="exMethod"><option>Cash</option><option>Bank transfer</option><option>Cheque</option><option>Online</option></select></div>
+          <div class="field"><label>Receipt / Ref no.</label><input id="exRef"></div>
+          <div class="ex-actions"><button class="btn primary" type="submit" id="exSave">Add expense</button><button class="btn" type="button" id="exCancel" style="display:none">Cancel edit</button></div>
+        </form>
+        <datalist id="catList"></datalist>
+      </div>
+      <div class="two">
+        <div class="card">
+          <div class="toolbar">
+            <input type="month" id="exMonth" title="Month">
+            <select id="exFCat"></select>
+            <input type="search" id="exSearch" placeholder="Search...">
+            <span class="grow"></span>
+            <label class="btn">Import Excel<input type="file" id="exImport" accept=".xlsx,.csv" hidden></label>
+            <button class="btn" id="exExport">Export to Excel</button>
+          </div>
+          <div class="grid-wrap" id="exWrap" style="max-height:calc(100vh - 260px)"></div>
+        </div>
+        <div class="card">
+          <h2>Totals by category</h2>
+          <p class="sub" id="exCatSub"></p>
+          <div id="exCatTotals"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 5. STAFF & PAYROLL ======================= -->
+  <section class="panel no-print" id="panel-payroll">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="sheet">Salary Sheet</button>
+      <button class="subtab" data-sub="staff">Staff</button>
+      <button class="subtab" data-sub="adv">Advances</button>
+    </div>
+
+    <div class="spanel active" data-sp="sheet">
+      <div class="card">
+        <div class="toolbar">
+          <label class="status">Month</label>
+          <input type="month" id="psMonth">
+          <label class="status" style="margin-left:6px">Pay by</label>
+          <select id="psMethod"><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select>
+          <span class="grow"></span>
+          <button class="btn" id="psAddMissing">Add missing staff</button>
+          <button class="btn" id="psAtt">Deductions from attendance</button>
+          <button class="btn" id="psPrint">Print salary sheet</button>
+          <button class="btn" id="psSlips">Print payslips</button>
+          <button class="btn primary" id="psPayAll">Pay all unpaid</button>
+        </div>
+        <div class="strip" id="psSummary"></div>
+        <div class="grid-wrap" id="psWrap" style="max-height:calc(100vh - 320px)"></div>
+        <div class="hint">Type bonuses, deductions (e.g. unpaid leave) and advance recovery straight into the sheet. Paying a salary records it in Finance &gt; Expenses under "Salaries" automatically.</div>
+      </div>
+    </div>
+
+    <div class="spanel" data-sp="staff">
+      <div class="card">
+        <h2 id="stFormTitle">Add a staff member</h2>
+        <p class="sub">Teachers, admin, guards, drivers... anyone who gets a salary.</p>
+        <form class="ex-form" id="stForm">
+          <div class="field"><label>Name</label><input id="stName" required></div>
+          <div class="field"><label>Designation</label><input id="stDesig" list="desigList" placeholder="e.g. Teacher"></div>
+          <div class="field"><label>Phone</label><input id="stPhone" inputmode="tel"></div>
+          <div class="field"><label>Basic salary</label><input id="stBasic" inputmode="decimal" required></div>
+          <div class="field"><label>Allowances</label><input id="stAllow" inputmode="decimal" placeholder="0"></div>
+          <div class="field"><label>Bank account / IBAN</label><input id="stBank"></div>
+          <div class="field"><label>Joining date</label><input type="date" id="stJoin"></div>
+          <div class="field"><label>Status</label><select id="stActive"><option value="1">Working</option><option value="0">Left</option></select></div>
+          <div class="field"><label>Photo (for ID card)</label><input type="file" id="stPhoto" accept="image/*"></div>
+          <div class="ex-actions"><button class="btn primary" type="submit" id="stSave">Add staff</button><button class="btn" type="button" id="stCancel" style="display:none">Cancel edit</button></div>
+        </form>
+        <datalist id="desigList"><option value="Principal"><option value="Teacher"><option value="Admin Officer"><option value="Accountant"><option value="Clerk"><option value="Peon"><option value="Guard"><option value="Driver"><option value="Cleaner"></datalist>
+      </div>
+      <div class="card"><div class="toolbar"><h2 style="margin:0">Staff list</h2><span class="grow"></span><button class="btn" id="stIdBtn">Print staff ID cards</button></div><div id="stWrap"></div></div>
+    </div>
+
+    <div class="spanel" data-sp="adv">
+      <div class="card">
+        <h2>Give an advance</h2>
+        <p class="sub">Advances are recorded as an expense now, and recovered later through the "Advance recovery" column of the salary sheet.</p>
+        <form class="ex-form" id="advForm">
+          <div class="field"><label>Staff member</label><select id="advStaff" required></select></div>
+          <div class="field"><label>Date</label><input type="date" id="advDate" required></div>
+          <div class="field"><label>Amount</label><input id="advAmt" inputmode="decimal" required></div>
+          <div class="field"><label>Paid by</label><select id="advMethod"><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div>
+          <div class="field" style="grid-column:span 2"><label>Note</label><input id="advNote" placeholder="e.g. Medical emergency, recover in 3 months"></div>
+          <div class="ex-actions"><button class="btn primary" type="submit">Record advance</button></div>
+        </form>
+      </div>
+      <div class="two">
+        <div class="card"><h2>Advances given</h2><div id="advWrap"></div></div>
+        <div class="card"><h2>Balance still to recover</h2><div id="advBal"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Fee item dialog -->
+<dialog id="feeDlg">
+  <form class="dlg" id="feeForm">
+    <h3>Add or set a fee item</h3>
+    <p>Create a new fee item (e.g. Exam Fee, Fine) or set the amount of an existing one for some or all students.</p>
+    <div class="field">
+      <label>Fee item</label>
+      <select id="feeItemSel"></select>
+    </div>
+    <div class="field" id="feeNameWrap">
+      <label>New item name</label>
+      <input id="feeName" placeholder="e.g. Exam Fee">
+    </div>
+    <div class="field">
+      <label>Amount</label>
+      <input id="feeAmt" inputmode="decimal" placeholder="Leave blank to only add the column">
+    </div>
+    <label class="status" style="font-weight:600;font-size:12px">Apply this amount to</label>
+    <div class="radios">
+      <label><input type="radio" name="feeScope" value="all" checked> All students</label>
+      <label><input type="radio" name="feeScope" value="selected"> Selected students only (<span id="feeSelCount">0</span>)</label>
+      <label><input type="radio" name="feeScope" value="class"> Students of class <select id="feeClass"></select></label>
+      <label><input type="radio" name="feeScope" value="empty"> Only students where this item is blank</label>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close('cancel')">Cancel</button>
+      <button class="btn primary" type="submit" id="feeOk">Apply</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Import dialog -->
+<dialog id="impDlg">
+  <form class="dlg" onsubmit="return false">
+    <h3>Import students</h3>
+    <p id="impMsg"></p>
+    <div class="dlg-actions">
+      <button class="btn" type="button" data-imp="cancel">Cancel</button>
+      <button class="btn" type="button" data-imp="append">Add to current list</button>
+      <button class="btn primary" type="button" data-imp="replace">Replace current list</button>
+    </div>
+  </form>
+</dialog>
+
+
+<!-- Receive payment dialog -->
+<dialog id="payDlg">
+  <form class="dlg" id="payForm">
+    <h3>Receive payment</h3>
+    <p id="payInfo"></p>
+    <div class="pay-sum" id="paySum"></div>
+    <label class="check" id="payFineWrap" style="margin-bottom:12px"><input type="checkbox" id="payFine"> <span id="payFineLbl"></span></label>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:10px 12px">
+      <div class="field"><label>Amount received</label><input id="payAmt" inputmode="decimal" required></div>
+      <div class="field"><label>Date</label><input type="date" id="payDate" required></div>
+      <div class="field"><label>Method</label><select id="payMethod"><option>Cash</option><option>Bank deposit</option><option>Online transfer</option><option>Cheque</option></select></div>
+      <div class="field"><label>Receipt / Ref no.</label><input id="payRef"></div>
+    </div>
+    <p class="muted" id="payHint" style="margin:10px 0 0"></p>
+    <div class="dlg-actions" style="margin-top:14px">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn" type="submit" value="save">Save</button>
+      <button class="btn wa-btn" type="submit" value="wa" id="payWaBtn">Save &amp; WhatsApp receipt</button>
+      <button class="btn primary" type="submit" value="print">Save &amp; print receipt</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Payment history dialog -->
+<dialog id="histDlg">
+  <div class="dlg">
+    <h3>Challan record</h3>
+    <p id="histInfo"></p>
+    <div id="histBody"></div>
+    <div class="dlg-actions" style="margin-top:14px;justify-content:space-between">
+      <button class="btn danger" type="button" id="histDelete">Delete this record</button>
+      <button class="btn" type="button" autofocus onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="tip" id="tip"></div>
+
+
+<!-- PIN dialog -->
+<dialog id="pinDlg">
+  <form class="dlg" id="pinForm">
+    <h3>Enter PIN</h3>
+    <p>Finance and payroll are protected.</p>
+    <div class="field"><input type="password" id="pinInput" class="pin-in" inputmode="numeric" autocomplete="off" maxlength="8"></div>
+    <p id="pinErr" style="color:var(--danger);min-height:18px;margin:0 0 8px"></p>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Unlock</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- WhatsApp reminders -->
+<dialog id="waDlg">
+  <div class="dlg">
+    <h3>WhatsApp fee reminders</h3>
+    <p id="waInfo"></p>
+    <div class="scroll-box" id="waList"></div>
+    <div class="dlg-actions" style="justify-content:space-between">
+      <span class="muted">Each button opens WhatsApp with the message ready. Press send there, then come back for the next one.</span>
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Student statement -->
+<dialog id="stmtDlg">
+  <div class="dlg">
+    <h3>Student account statement</h3>
+    <p id="stmtInfo"></p>
+    <div class="scroll-box" id="stmtBody"></div>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button>
+      <button class="btn" type="button" id="stmtWa">Send on WhatsApp</button>
+      <button class="btn primary" type="button" id="stmtPrint">Print statement</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Year-end promotion -->
+<dialog id="promoDlg">
+  <form class="dlg" id="promoForm">
+    <h3>Year-end promotion</h3>
+    <p>Moves every student to the next class. Check the "promote to" names, and tick the classes that are leaving the school. A backup is saved first, just in case.</p>
+    <div class="scroll-box" id="promoList"></div>
+    <div class="field" style="margin-bottom:8px"><label>Increase fees by (%)</label><input id="promoPct" inputmode="decimal" placeholder="0 = no increase" style="max-width:160px"></div>
+    <div id="promoCols" class="radios" style="flex-direction:row;flex-wrap:wrap;gap:6px 16px"></div>
+    <label class="check" style="margin-bottom:12px"><input type="checkbox" id="promoStruct" checked> Set each student's fees from the fee structure of their new class</label>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Promote students</button>
+    </div>
+  </form>
+</dialog>
+
+
+<!-- Student profile / admission -->
+<dialog id="profDlg" class="wide-dlg">
+  <form class="dlg" id="profForm">
+    <div class="prof-head">
+      <div class="photo-box" id="pfPhoto" title="Click to add a photo">Add photo</div>
+      <input type="file" id="pfPhotoFile" accept="image/*" hidden>
+      <div class="grow"><h3 id="pfTitle">Student profile</h3><p id="pfSub" style="margin:0"></p></div>
+      <div id="pfBadges"></div>
+    </div>
+    <div class="prof-grid">
+      <div class="field"><label>Student name</label><input data-p="name" required></div>
+      <div class="field"><label>Father / guardian name</label><input data-p="father" required></div>
+      <div class="field"><label>Gender</label><select data-p="gender"><option value="">-</option><option>Male</option><option>Female</option></select></div>
+      <div class="field"><label>Date of birth</label><input type="date" data-p="dob"></div>
+      <div class="field"><label>Class</label><input data-p="cls" list="clsList" required></div>
+      <div class="field"><label>Section</label><input data-p="section"></div>
+      <div class="field"><label>Roll / GR no.</label><input data-p="rollNo"></div>
+      <div class="field"><label>B-Form / CNIC no.</label><input data-p="bform"></div>
+      <div class="field"><label>Parent phone (WhatsApp)</label><input data-p="phone" inputmode="tel"></div>
+      <div class="field"><label>Father CNIC</label><input data-p="fatherCnic"></div>
+      <div class="field"><label>Admission date</label><input type="date" data-p="admDate"></div>
+      <div class="field"><label>Admitted in class</label><input data-p="admClass"></div>
+      <div class="field"><label>Previous school</label><input data-p="prevSchool"></div>
+      <div class="field"><label>Blood group</label><input data-p="blood" list="bloodList"></div>
+      <div class="field" style="grid-column:span 2"><label>Address</label><input data-p="address"></div>
+      <div class="field"><label>Concession</label><input data-p="concession" list="concList2"></div>
+      <div class="field"><label>Conduct (for certificates)</label><input data-p="conduct" list="conductList" placeholder="Good"></div>
+    </div>
+    <datalist id="clsList"></datalist><datalist id="concList2"></datalist>
+    <datalist id="bloodList"><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></datalist>
+    <datalist id="conductList"><option>Excellent</option><option>Very Good</option><option>Good</option><option>Satisfactory</option></datalist>
+
+    <div id="pfAdmission" class="pf-sec">
+      <h4>Admission fee</h4>
+      <div class="prof-grid">
+        <div class="field"><label>Admission fee amount</label><input id="pfAdmFee" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>Pay in instalments</label><select id="pfAdmInst"><option value="1">Pay at once</option><option value="2">2 months</option><option value="3">3 months</option><option value="4">4 months</option><option value="6">6 months</option></select></div>
+        <div class="field" style="grid-column:span 2"><label>&nbsp;</label><span class="muted">Monthly fees are filled in from the fee structure of the class.</span></div>
+      </div>
+    </div>
+
+    <div id="pfMore">
+      <div class="pf-sec">
+        <h4>Status</h4>
+        <div class="prof-grid">
+          <div class="field"><label>Status</label><select data-p="status"><option value="">Studying</option><option value="left">Left school</option></select></div>
+          <div class="field"><label>Leaving date</label><input type="date" data-p="leftDate"></div>
+          <div class="field" style="grid-column:span 2"><label>Reason for leaving</label><input data-p="leftReason" list="reasonList"></div>
+        </div>
+        <datalist id="reasonList"><option>Passed out</option><option>Shifted to another city</option><option>Parents' request</option><option>Admission in another school</option></datalist>
+      </div>
+      <div class="pf-sec two-col">
+        <div><h4>Fees</h4><div id="pfFees"></div></div>
+        <div><h4>Attendance this session</h4><div id="pfAtt"></div></div>
+      </div>
+      <div class="pf-sec">
+        <h4>Instalment plans</h4>
+        <div id="pfPlans"></div>
+        <div class="toolbar" style="margin:8px 0 0">
+          <input id="plName" placeholder="Fee name, e.g. Admission Fee" class="in">
+          <input id="plTotal" placeholder="Total amount" inputmode="decimal" class="in" style="width:120px">
+          <select id="plCount"><option value="2">2 months</option><option value="3" selected>3 months</option><option value="4">4 months</option><option value="6">6 months</option><option value="10">10 months</option><option value="12">12 months</option></select>
+          <button class="btn" type="button" id="plAdd">+ Add plan</button>
+        </div>
+      </div>
+      <div class="pf-sec">
+        <h4>Documents</h4>
+        <div class="toolbar" style="margin:0">
+          <button class="btn" type="button" data-cert="slc">Leaving certificate</button>
+          <button class="btn" type="button" data-cert="char">Character certificate</button>
+          <button class="btn" type="button" data-cert="clear">Fee clearance</button>
+          <button class="btn" type="button" data-cert="bona">Bonafide certificate</button>
+          <button class="btn" type="button" id="pfIdCard">ID card</button>
+          <button class="btn" type="button" id="pfStmt">Fee statement</button>
+        </div>
+        <div id="pfCerts" class="muted" style="margin-top:6px"></div>
+      </div>
+    </div>
+    <div class="dlg-actions" style="margin-top:14px">
+      <button class="btn danger" type="button" id="pfDelete" style="margin-right:auto">Delete student</button>
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit" id="pfSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Certificate options -->
+<dialog id="certDlg">
+  <form class="dlg" id="certForm">
+    <h3 id="ctTitle">Certificate</h3>
+    <p id="ctInfo"></p>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:10px 12px">
+      <div class="field"><label>Language</label><select id="ctLang"><option value="en">English</option><option value="ur">Urdu</option></select></div>
+      <div class="field"><label>Date of issue</label><input type="date" id="ctDate"></div>
+      <div class="field ct-slc"><label>Class at leaving</label><input id="ctClass"></div>
+      <div class="field ct-slc"><label>Leaving date</label><input type="date" id="ctLeft"></div>
+      <div class="field ct-slc" style="grid-column:span 2"><label>Reason for leaving</label><input id="ctReason" list="reasonList"></div>
+      <div class="field"><label>Conduct</label><input id="ctConduct" list="conductList"></div>
+      <div class="field"><label>Remarks (optional)</label><input id="ctRemarks"></div>
+    </div>
+    <p id="ctWarn" class="note" style="display:none"></p>
+    <div class="dlg-actions" style="margin-top:12px">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Print certificate</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ID cards -->
+<dialog id="idDlg">
+  <form class="dlg" id="idForm">
+    <h3>Print ID cards</h3>
+    <p id="idInfo">10 cards fit on one A4 page. Cut along the borders.</p>
+    <div class="field"><label>Which cards</label><select id="idWho"></select></div>
+    <div class="field"><label>Valid till</label><input type="date" data-s="idValid"></div>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Print</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Quick payment: find a student -->
+<dialog id="qpDlg">
+  <div class="dlg">
+    <h3>Receive a fee payment</h3>
+    <p>Type a name, roll number or challan number.</p>
+    <div class="field"><input type="search" id="qpSearch" placeholder="Search..." autocomplete="off"></div>
+    <div id="qpList" class="scroll-box" style="max-height:50vh"></div>
+    <div class="dlg-actions"><button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button></div>
+  </div>
+</dialog>
+
+<!-- Generic WhatsApp send list (absentees, results) -->
+<dialog id="sendDlg">
+  <div class="dlg">
+    <h3 id="sdTitle">Send on WhatsApp</h3>
+    <p id="sdInfo"></p>
+    <div class="scroll-box" id="sdList"></div>
+    <div class="dlg-actions" style="justify-content:space-between">
+      <span class="muted">Each button opens WhatsApp with the message ready. Press send there, then come back for the next one.</span>
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- First sign-in when both this computer and online have data -->
+<dialog id="mergeDlg">
+  <div class="dlg">
+    <h3>Which data should be used?</h3>
+    <p>This computer already has school data, and so does the online database. Choose which one to keep. The other will be replaced.</p>
+    <div class="dlg-actions" style="flex-direction:column;align-items:stretch">
+      <button class="btn primary" type="button" data-merge="remote">Use the online data (recommended for a second computer)</button>
+      <button class="btn" type="button" data-merge="local">Upload this computer's data and replace the online data</button>
+      <button class="btn" type="button" data-merge="cancel">Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="printArea"></div>
+
+<div class="toast no-print" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/model.js"></script>
+<script src="js/store.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/excel.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/setup.js"></script>
+<script src="js/students.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/challans.js"></script>
+<script src="js/finance.js"></script>
+<script src="js/payroll.js"></script>
+<script src="js/attendance.js"></script>
+<script src="js/exams.js"></script>
+<script src="js/certificates.js"></script>
+<script src="js/home.js"></script>
+<script src="js/main.js"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+</script>
+</body>
+</html>
