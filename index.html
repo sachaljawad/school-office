@@ -31,8 +31,8 @@
   </nav>
   <div class="top-right">
     <button class="backupbtn" id="backupBtn" data-backup title="Back up now">Back up</button>
+    <button class="lockbtn" id="lockBtn" title="Lock the whole system now. A PIN is needed to open it again."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg> Lock</button>
     <button class="sync-pill" id="syncPill" title="Online sync"><i></i><span>Local only</span></button>
-    <button class="lockbtn" id="lockBtn" hidden title="Lock Finance and Payroll">Lock</button>
   </div>
 </header>
 <div class="banner no-print" id="bkBanner" hidden><b id="bkText"></b> Make a backup so the school's records are safe if this computer has a problem.<span class="grow"></span><button class="btn sm primary" data-backup>Back up now</button><button class="btn sm" id="bkLater">Remind me later</button></div>
@@ -194,9 +194,12 @@
     <!-- ---------- PIN & backup ---------- -->
     <div class="spanel" data-sp="sec">
       <div class="card">
-        <h2>PIN lock for Finance and Payroll</h2>
-        <p class="sub">When a PIN is set, the Finance and Staff &amp; Payroll tabs ask for it before opening. Challans and the student list stay open for everyone.</p>
+        <h2>PIN lock</h2>
+        <p class="sub">Set a 4-digit PIN here. Then the <b>Lock</b> button at the top right locks the whole system instantly, and the PIN is needed to open it again. The PIN also protects the Finance and Staff &amp; Payroll tabs.</p>
         <div id="pinBox"></div>
+        <div class="field" style="max-width:340px;margin-top:16px"><label>Lock the system automatically after no activity for</label>
+          <select data-s="autoLockMin"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="0">Never</option></select>
+          <small>Works when a PIN is set. The PIN is needed to open the system again.</small></div>
       </div>
       <div class="card">
         <h2>Backup</h2>
@@ -700,6 +703,18 @@
 
 <div class="tip" id="tip"></div>
 
+
+<!-- System lock screen (opened by the Lock button; cannot be dismissed without the PIN) -->
+<dialog id="lockDlg">
+  <form class="dlg lock-card" id="lockForm" autocomplete="off">
+    <div class="lock-ico"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></div>
+    <h3>System locked</h3>
+    <p>Enter the 4-digit PIN to continue.</p>
+    <div class="field"><input type="password" id="lockInput" class="pin-in lock-in" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"></div>
+    <p id="lockErr" style="color:var(--danger);min-height:20px;margin:0 0 10px"></p>
+    <button class="btn primary" type="submit" id="lockGo" style="width:100%">Unlock</button>
+  </form>
+</dialog>
 
 <!-- PIN dialog -->
 <dialog id="pinDlg">

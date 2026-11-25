@@ -136,35 +136,105 @@ $("#pinForm").addEventListener("submit", e => {
   unlocked = true; $("#pinDlg").close(); updateLockBtn();
   const f = pinThen; pinThen = null; if (f) f();
 });
-function updateLockBtn() { $("#lockBtn").hidden = !(state.settings.pinHash && unlocked); }
-$("#lockBtn").onclick = () => {
-  unlocked = false; updateLockBtn();
-  const cur = (document.querySelector(".tab.active") || {}).dataset;
-  if (cur && (cur.tab === "finance" || cur.tab === "payroll")) showTab("settings");
-  toast("Finance and payroll are locked.");
-};
+function updateLockBtn() { $("#lockBtn").title = state.settings.pinHash ? "Lock the whole system now. A PIN is needed to open it again." : "Set a 4-digit PIN in Setup first, then use this button to lock the system."; }
+
+/* ---------- Lock the whole system ---------- */
+const LOCK_KEY = "so.locked";
+let lockFails = 0, lockUntil = 0, lockTimer = null;
+const isLockedNow = () => { try { return localStorage.getItem(LOCK_KEY) === "1"; } catch (e) { return false; } };
+function showLockScreen() {
+  const dlg = $("#lockDlg"); $("#lockInput").value = ""; $("#lockErr").textContent = "";
+  if (!dlg.open) dlg.showModal();          /* opened last, so it sits on top of any other open window */
+  setTimeout(() => $("#lockInput").focus(), 30);
+}
+function lockSystem() {
+  if (!state.settings.pinHash) {
+    toast("Set a 4-digit PIN first. Then this button locks the system.");
+    showTab("settings"); const sub = document.querySelector('#panel-settings .subtab[data-sub="sec"]'); if (sub) sub.click();
+    return;
+  }
+  unlocked = false;
+  try { localStorage.setItem(LOCK_KEY, "1"); } catch (e) {}
+  showLockScreen();
+}
+function unlockSystem() {
+  try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
+  unlocked = true; lockFails = 0; clearInterval(lockTimer); lastActive = Date.now();
+  $("#lockDlg").close(); updateLockBtn();
+  const cur = document.querySelector(".tab.active"); if (cur && cur.dataset.tab === "home") showTab("home");
+}
+function lockInputChanged() {
+  const v = $("#lockInput").value.trim();
+  if (!state.settings.pinHash) return unlockSystem();
+  if (v.length >= 4 && Date.now() >= lockUntil && pinHash(v) === state.settings.pinHash) unlockSystem();   /* opens as soon as the right PIN is typed */
+}
+$("#lockInput").addEventListener("input", lockInputChanged);
+$("#lockForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!state.settings.pinHash) return unlockSystem();
+  if (Date.now() < lockUntil) return;
+  const v = $("#lockInput").value.trim();
+  if (pinHash(v) === state.settings.pinHash) return unlockSystem();
+  lockFails++; $("#lockInput").value = "";
+  if (lockFails >= 5) {                       /* slow down guessing: wait 30 seconds after 5 wrong tries */
+    lockFails = 0; lockUntil = Date.now() + 30000; $("#lockInput").disabled = true; $("#lockGo").disabled = true;
+    clearInterval(lockTimer);
+    lockTimer = setInterval(() => {
+      const left = Math.ceil((lockUntil - Date.now()) / 1000);
+      if (left <= 0) { clearInterval(lockTimer); $("#lockInput").disabled = false; $("#lockGo").disabled = false; $("#lockErr").textContent = ""; $("#lockInput").focus(); }
+      else $("#lockErr").textContent = "Too many wrong tries. Wait " + left + " seconds.";
+    }, 500);
+    $("#lockErr").textContent = "Too many wrong tries. Wait 30 seconds.";
+  } else { $("#lockErr").textContent = "Wrong PIN. Please try again."; $("#lockInput").focus(); }
+});
+/* the lock screen cannot be dismissed with Escape or any other way except the PIN */
+$("#lockDlg").addEventListener("cancel", e => e.preventDefault());
+$("#lockDlg").addEventListener("close", () => { if (isLockedNow() && state.settings.pinHash) setTimeout(showLockScreen, 0); });
+$("#lockBtn").onclick = lockSystem;
+/* ---------- Automatic lock after no activity ---------- */
+let lastActive = Date.now();
+function autoLockDue() {
+  const mins = Number(state.settings.autoLockMin), ms = (mins > 0 ? mins : 0) * 60000;
+  return !!(ms && state.settings.pinHash && !isLockedNow() && Date.now() - lastActive >= ms);
+}
+function autoLockNow() {
+  unlocked = false;
+  try { localStorage.setItem(LOCK_KEY, "1"); } catch (e) {}
+  showLockScreen();
+}
+/* Any activity restarts the clock. If the gap was already too long (e.g. the computer was asleep), the first touch locks instead. */
+["mousemove", "mousedown", "keydown", "touchstart", "wheel", "scroll", "click"].forEach(t => window.addEventListener(t, e => {
+  if (autoLockDue()) { autoLockNow(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
+  lastActive = Date.now();
+}, true));
+setInterval(() => { if (autoLockDue()) autoLockNow(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && autoLockDue()) autoLockNow(); });
+function restoreLockOnStart() {
+  if (!isLockedNow()) return;
+  if (state.settings.pinHash) showLockScreen(); else { try { localStorage.removeItem(LOCK_KEY); } catch (e) {} }
+}
 function renderPinBox() {
   const on = !!state.settings.pinHash;
   $("#pinBox").innerHTML = on
     ? '<p><span class="badge b-paid">PIN lock is on</span></p><div class="pin-box"><div class="field"><label>Current PIN</label><input type="password" id="pbCur" inputmode="numeric" class="pin-in" maxlength="8"></div>' +
-      '<div class="field"><label>New PIN (to change)</label><input type="password" id="pbNew" inputmode="numeric" class="pin-in" maxlength="8"></div>' +
+      '<div class="field"><label>New PIN (4 digits, to change)</label><input type="password" id="pbNew" inputmode="numeric" class="pin-in" maxlength="4"></div>' +
       '<button class="btn primary" id="pbChange">Change PIN</button><button class="btn danger" id="pbOff">Turn off PIN</button></div>'
-    : '<div class="pin-box"><div class="field"><label>New PIN (4 to 8 digits)</label><input type="password" id="pbNew" inputmode="numeric" class="pin-in" maxlength="8"></div>' +
-      '<div class="field"><label>Type it again</label><input type="password" id="pbNew2" inputmode="numeric" class="pin-in" maxlength="8"></div><button class="btn primary" id="pbSet">Turn on PIN lock</button></div>' +
+    : '<div class="pin-box"><div class="field"><label>New PIN (4 digits)</label><input type="password" id="pbNew" inputmode="numeric" class="pin-in" maxlength="4"></div>' +
+      '<div class="field"><label>Type it again</label><input type="password" id="pbNew2" inputmode="numeric" class="pin-in" maxlength="4"></div><button class="btn primary" id="pbSet">Turn on PIN lock</button></div>' +
       '<p class="hint">Write the PIN down somewhere safe. If it is forgotten, the data can only be reached by restoring a backup made before the PIN was set.</p>';
 }
 $("#pinBox").addEventListener("click", e => {
   const id = e.target.id; if (!["pbSet", "pbChange", "pbOff"].includes(id)) return;
   const v = s => ($(s) || {}).value ? $(s).value.trim() : "";
-  const valid = p => /^\d{4,8}$/.test(p);
+  const valid = p => /^\d{4}$/.test(p);
   if (id === "pbSet") {
-    if (!valid(v("#pbNew"))) return toast("The PIN must be 4 to 8 digits.");
+    if (!valid(v("#pbNew"))) return toast("The PIN must be exactly 4 digits.");
     if (v("#pbNew") !== v("#pbNew2")) return toast("The two PINs do not match.");
     state.settings.pinHash = pinHash(v("#pbNew")); unlocked = true; toast("PIN lock is now on.");
   } else {
     if (pinHash(v("#pbCur")) !== state.settings.pinHash) return toast("The current PIN is not correct.");
-    if (id === "pbOff") { state.settings.pinHash = ""; toast("PIN lock turned off."); }
-    else { if (!valid(v("#pbNew"))) return toast("The new PIN must be 4 to 8 digits."); state.settings.pinHash = pinHash(v("#pbNew")); toast("PIN changed."); }
+    if (id === "pbOff") { state.settings.pinHash = ""; try { localStorage.removeItem(LOCK_KEY); } catch (e) {} toast("PIN lock turned off."); }
+    else { if (!valid(v("#pbNew"))) return toast("The new PIN must be exactly 4 digits."); state.settings.pinHash = pinHash(v("#pbNew")); toast("PIN changed."); }
   }
   save(); updateLockBtn(); renderPinBox();
 });

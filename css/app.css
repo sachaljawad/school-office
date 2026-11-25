@@ -293,3 +293,13 @@ main a{color:var(--accent)} dialog a{color:var(--accent)}
 table.list select{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff}
 #qpDlg{width:min(620px,95vw)}
 .qp-item>b{white-space:nowrap}
+
+/* ---------- System lock screen ---------- */
+.lockbtn{display:inline-flex;align-items:center;gap:6px}
+#lockDlg{width:min(380px,92vw);overflow:visible}
+#lockDlg::backdrop{background:rgba(14,22,42,.97);backdrop-filter:blur(14px)}
+.lock-card{text-align:center;padding:28px 26px 24px}
+.lock-card h3{margin:8px 0 4px;font-size:20px}
+.lock-card p{margin:0 0 14px;color:var(--muted,#667)}
+.lock-ico{width:58px;height:58px;border-radius:50%;background:#14213d;color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto}
+.lock-in{width:100%;text-align:center;font-size:26px;letter-spacing:.5em;padding:10px 8px}

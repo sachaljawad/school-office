@@ -52,7 +52,7 @@ function defaultState() {
       copies: "Bank Copy, School Copy, Student Copy",
       notes: "1. Fee must be paid on or before the due date.\n2. A fine will be charged after the due date.\n3. Please keep the student copy for your record.",
       showZero: false, showConcession: false, recordOnPrint: true, printLang: "en",
-      receiptPrefix: "R-", receiptNext: "1", certNext: "1", backupDays: "7", pinHash: "",
+      receiptPrefix: "R-", receiptNext: "1", certNext: "1", backupDays: "7", pinHash: "", autoLockMin: "15",
       sessionStart: sessionStartGuess(), passPct: "33", salaryDays: "30", idValid: (now.getFullYear() + 1) + "-03-31",
       waReminder: "Assalam-o-Alaikum {father},\n\nThis is a reminder that the school fee of {name} (Class {class}) amounting to {amount} for {months} is still unpaid. The due date was {due}.\n\nPlease pay at your earliest convenience. If you have already paid, kindly ignore this message.\n\nThank you,\n{school}",
       waReceipt: "Assalam-o-Alaikum {father},\n\nWe have received {paid} for {name} (Class {class}) for {month} on {date}.\nReceipt No: {receipt}\n{balance}\n\nThank you,\n{school}",
