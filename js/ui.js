@@ -315,8 +315,49 @@ function renderSyncBox() {
 }
 $("#syncBox").addEventListener("click", async e => {
   if (e.target.id === "syNow") { await Sync.syncNow(); renderSyncBox(); }
-  if (e.target.id === "syOut" && confirm("Sign out of online sync on this computer? The data stays on this computer.")) { await Sync.signOut(); renderSyncBox(); }
+  if (e.target.id === "syOut" && confirm("Sign out of online sync on this computer? The data stays on this computer.")) { await Sync.signOut(); renderSyncBox(); renderGate(); }
 });
+/* Sign in, then make this computer match the school's online data BEFORE it is allowed to upload anything. */
+async function performSignIn(vUrl, vKey, vEmail, vPass) {
+  await Sync.signIn(vUrl, vKey, vEmail, vPass);
+  const remote = await Sync.remoteCount(), local = Store.hasData();
+  if (remote && local) { askMerge(); return "merge"; }
+  if (remote) {
+    /* The school already has data online and this computer has none of its own. Download it, and throw away
+       anything this computer holds (blank defaults or a stray edit) so it can never overwrite the school's setup. */
+    await Store.wipe(); Sync.resetCursor(); await Sync.pull(); Sync.markBaseline();
+    toast("Signed in. School data downloaded."); location.reload(); return "reload";
+  }
+  await Store.markAllDirty(); Sync.resetCursor(); Sync.markBaseline(); await Sync.syncNow(); Sync.start();
+  toast("Signed in. This computer's data is being uploaded."); return "uploaded";
+}
+
+/* A computer that has no school data and has never signed in must connect to the internet and sign in first. */
+function gateOn() { return Sync.configured() && !Sync.signedIn() && !Store.hasData(); }
+function renderGate() {
+  let g = document.getElementById("signInGate");
+  if (!gateOn()) { if (g) g.remove(); return; }
+  if (g) return;
+  g = document.createElement("div"); g.id = "signInGate";
+  g.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(20,33,61,.96);display:flex;align-items:center;justify-content:center;padding:16px";
+  g.innerHTML = '<form id="gateForm" style="background:#fff;border-radius:14px;padding:26px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35)">' +
+    '<h2 style="margin:0 0 6px">Sign in to start</h2>' +
+    '<p style="margin:0 0 14px;color:#555;line-height:1.45">This computer has no school data yet. Connect to the internet and sign in so it can first download the school\'s records. This keeps the school\'s information safe from being overwritten.</p>' +
+    '<div class="field"><label>Email</label><input id="gateEmail" type="email" autocomplete="username" required></div>' +
+    '<div class="field"><label>Password</label><input id="gatePass" type="password" autocomplete="current-password" required></div>' +
+    '<p id="gateMsg" style="color:#b42318;white-space:pre-wrap;margin:10px 0 0;min-height:1.2em"></p>' +
+    '<button class="btn primary" type="submit" style="margin-top:12px;width:100%">Sign in &amp; download</button></form>';
+  document.body.appendChild(g);
+  document.getElementById("gateForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button"), msg = document.getElementById("gateMsg");
+    const em = document.getElementById("gateEmail").value, pw = document.getElementById("gatePass").value;
+    btn.disabled = true; btn.textContent = "Signing in..."; msg.textContent = "";
+    try { await performSignIn(undefined, undefined, em, pw); }
+    catch (err) { msg.textContent = err.offline ? "No internet connection. Please connect to the internet and try again." : "Could not sign in: " + err.message; }
+    finally { btn.disabled = false; btn.innerHTML = "Sign in &amp; download"; renderGate(); }
+  });
+}
 $("#syncBox").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, btn = f.querySelector("button[type=submit]");
@@ -325,13 +366,8 @@ $("#syncBox").addEventListener("submit", async e => {
   btn.disabled = true; btn.textContent = "Signing in...";
   Sync.setError("");
   try {
-    await Sync.signIn(vUrl, vKey, vEmail, vPass);
-    const remote = await Sync.remoteCount(), local = Store.hasData();
-    if (remote && local) return askMerge();
-    if (!remote) await Store.markAllDirty();
-    Sync.resetCursor(); await Sync.syncNow(); Sync.start();
-    toast(remote ? "Signed in. School data downloaded." : "Signed in. This computer's data is being uploaded.");
-    if (remote) location.reload();
+    const how = await performSignIn(vUrl, vKey, vEmail, vPass);
+    if (how !== "uploaded") return;
   } catch (err) {
     Sync.setError(err.offline ? "No internet connection. Please check this computer's internet and try again." : "Could not sign in: " + err.message);
     toast(err.offline ? "No internet connection." : "Could not sign in. Please read the message under the form.");
@@ -345,10 +381,11 @@ $$("[data-merge]").forEach(b => b.onclick = async () => {
   if (v === "cancel") { await Sync.signOut(); renderSyncBox(); return; }
   if (v === "remote") {
     if (!confirm("Replace this computer's data with the online data? Download a backup first if you are not sure.")) { await Sync.signOut(); renderSyncBox(); return; }
-    await Store.wipe(); Sync.resetCursor(); await Sync.pull(); location.reload(); return;
+    await Store.wipe(); Sync.resetCursor(); await Sync.pull(); Sync.markBaseline(); location.reload(); return;
   }
-  if (!confirm("Replace ALL online data with this computer's data? Other computers will receive this data too.")) { await Sync.signOut(); renderSyncBox(); return; }
-  try { await Sync.replaceRemote(); Sync.start(); logAct("Online data replaced", "Uploaded this computer's data"); toast("This computer's data was uploaded."); }
+  const typed = prompt("DANGER: this REPLACES ALL of the school's online data with what is on THIS computer (" + state.rows.length + " students, " + fin.records.length + " fee records, " + fin.staff.length + " staff). Every other computer will receive it too.\n\nIf you are not completely sure, Cancel and choose \"Use the online data\" instead.\n\nType REPLACE to continue.");
+  if (typed !== "REPLACE") { await Sync.signOut(); renderSyncBox(); return; }
+  try { Sync.markBaseline(); await Sync.replaceRemote(); Sync.start(); logAct("Online data replaced", "Uploaded this computer's data"); toast("This computer's data was uploaded."); }
   catch (err) { toast("Upload failed: " + err.message); }
   renderSyncBox();
 });

@@ -36,6 +36,13 @@ Open `index.html` in Chrome or Edge. Data is saved in the browser. Use the **Bac
 
 Data is protected by the staff login, the `members` list and Supabase row-level security (see the SQL file).
 
+## Data safety
+- A computer that has no school data and has never signed in is locked behind a sign-in screen until it has downloaded the school's records from the internet. Blank defaults can never be uploaded over real data.
+- Nothing is uploaded from a computer until its first sign-in has finished downloading (or safely uploading) the school's data.
+- Replacing the online data with one computer's data needs a typed confirmation.
+- `supabase-setup.sql` (STEP 4) keeps the previous version of every changed record in `docs_history`, so mistakes can be recovered from the Supabase dashboard.
+- After the first sign-in the app works fully offline; changes upload automatically when the internet returns.
+
 ## Local development with sync
 Copy `config.example.js` to `config.js`, fill in the two values, and open `index.html`. `config.js` is git-ignored.
 

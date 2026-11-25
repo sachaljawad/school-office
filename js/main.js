@@ -20,5 +20,6 @@ wireSubtabs("panel-exams", renderExams);
   showTab("home");
   renderSyncPill();
   Sync.start();
+  renderGate();
   document.body.classList.remove("loading");
 })();

@@ -63,3 +63,40 @@ grant select on public.members to authenticated;
 insert into public.members (email) values
   ('your.email@example.com')
 on conflict do nothing;
+
+-- STEP 4: safety net. Whenever a record is changed or deleted, its PREVIOUS version is kept
+-- in docs_history, so anything overwritten by mistake can be recovered.
+-- View it in Supabase > Table Editor > docs_history (the app itself cannot read or change it).
+create table if not exists public.docs_history (
+  hid          bigserial   primary key,
+  kind         text        not null,
+  id           text        not null,
+  data         jsonb,
+  deleted      boolean,
+  rev          bigint,
+  updated_at   timestamptz,
+  updated_by   text,
+  replaced_at  timestamptz not null default now(),
+  replaced_by  text
+);
+create index if not exists docs_history_lookup on public.docs_history (kind, id, hid desc);
+alter table public.docs_history enable row level security;
+revoke all on public.docs_history from anon, authenticated;
+
+create or replace function public.docs_keep_history() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- photos and the activity log are large and not worth keeping old copies of
+  if old.kind not in ('photo', 'log') then
+    if tg_op = 'DELETE' or old.data is distinct from new.data or old.deleted is distinct from new.deleted then
+      insert into public.docs_history (kind, id, data, deleted, rev, updated_at, updated_by, replaced_by)
+      values (old.kind, old.id, old.data, old.deleted, old.rev, old.updated_at, old.updated_by,
+              coalesce(auth.jwt() ->> 'email', current_user));
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+drop trigger if exists docs_history_trg on public.docs;
+create trigger docs_history_trg before update or delete on public.docs
+for each row execute function public.docs_keep_history();

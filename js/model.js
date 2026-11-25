@@ -51,7 +51,7 @@ function defaultState() {
       lateFine: "0", fineMode: "fixed", fineCap: "", startNo: "1001", currency: "Rs.",
       copies: "Bank Copy, School Copy, Student Copy",
       notes: "1. Fee must be paid on or before the due date.\n2. A fine will be charged after the due date.\n3. Please keep the student copy for your record.",
-      showZero: false, recordOnPrint: true, printLang: "en",
+      showZero: false, showConcession: false, recordOnPrint: true, printLang: "en",
       receiptPrefix: "R-", receiptNext: "1", certNext: "1", backupDays: "7", pinHash: "",
       sessionStart: sessionStartGuess(), passPct: "33", salaryDays: "30", idValid: (now.getFullYear() + 1) + "-03-31",
       waReminder: "Assalam-o-Alaikum {father},\n\nThis is a reminder that the school fee of {name} (Class {class}) amounting to {amount} for {months} is still unpaid. The due date was {due}.\n\nPlease pay at your earliest convenience. If you have already paid, kindly ignore this message.\n\nThank you,\n{school}",
@@ -185,17 +185,32 @@ function concessionOf(r) {
   if (base <= 0) return null;
   const amt = rule.kind === "pct" ? Math.round(base * num(rule.value) / 100) : Math.min(num(rule.value), base);
   if (amt <= 0) return null;
-  return { label: "Less: " + rule.name + (rule.kind === "pct" ? " (" + num(rule.value) + "% of " + (col ? col.name : "total") + ")" : ""), amount: amt };
+  return { label: "Less: " + rule.name + (rule.kind === "pct" ? " (" + num(rule.value) + "% of " + (col ? col.name : "total") + ")" : ""), amount: amt, target: col ? col.name : "" };
 }
 const rowGross = r => feeGross(r) + planLines(r).reduce((s, p) => s + p.amount, 0);
 const rowTotal = r => { const d = concessionOf(r); return rowGross(r) - (d ? d.amount : 0); };
 /* All lines that appear on this month's challan */
 function feeLines(r) {
   const S = state.settings, out = [];
-  state.feeCols.forEach(c => { const v = billable(r, c); if (v || (S.showZero && calOf(c.id).mode === "every")) out.push({ label: c.name, amount: v, blank: !hasVal(r.fees[c.id]) }); });
+  state.feeCols.forEach(c => { const v = billable(r, c); if (v || (S.showZero && calOf(c.id).mode === "every")) out.push({ label: c.name, amount: v, blank: !hasVal(r.fees[c.id]), col: true }); });
   planLines(r).forEach(p => out.push({ label: p.label, amount: p.amount }));
-  const d = concessionOf(r); if (d) out.push({ label: d.label, amount: -d.amount, disc: true });
+  const d = concessionOf(r);
+  if (d && S.showConcession) out.push({ label: d.label, amount: -d.amount, disc: true });
+  else if (d) foldConcession(out, d);          /* default: show only the fee after concession, no separate row */
   return out;
+}
+/* Take the concession off the fee itself (the item it applies to, then Tuition Fee, then the other fee items),
+   so the challan shows the discounted fee and the total stays exactly the same. */
+function foldConcession(lines, d) {
+  let left = d.amount;
+  const tuition = (findFeeCol("Tuition Fee") || state.feeCols[0] || {}).name;
+  const order = [d.target, tuition].concat(state.feeCols.map(c => c.name)).filter(Boolean);
+  order.forEach(name => {
+    if (left <= 0) return;
+    const l = lines.find(x => x.col && x.label === name && x.amount > 0);
+    if (!l) return;
+    const take = Math.min(left, l.amount); l.amount -= take; left -= take;
+  });
 }
 
 /* ================================================================

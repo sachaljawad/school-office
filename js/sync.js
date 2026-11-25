@@ -99,7 +99,7 @@ const Sync = (() => {
       if ((await diagnose()) === "offline") throw e;               // really no internet
       const err = new Error(UNREACHABLE()); throw err;              // internet is fine: the address is the problem
     }
-    takeSession(j);
+    takeSession(j); cfg.baseline = false; saveCfg();     // not finished until this computer has downloaded (or safely uploaded) the school's data
     // the account exists, but is it allowed to use the school's data? (two separate things in Supabase)
     let ok;
     try {
@@ -121,8 +121,10 @@ const Sync = (() => {
     return true;
   }
   async function signOut() {
-    cfg.access = ""; cfg.refresh = ""; cfg.lastRev = 0; saveCfg(); clearInterval(timer); setStatus("local");
+    cfg.access = ""; cfg.refresh = ""; cfg.lastRev = 0; cfg.baseline = false; saveCfg(); clearInterval(timer); setStatus("local");
   }
+  /* this computer now holds the school's real data, so it may upload its own changes */
+  function markBaseline() { cfg.baseline = true; saveCfg(); }
   function forget() { cfg = {}; applyFile(); saveCfg(); clearInterval(timer); setStatus("local"); }
 
   /* first connection: is there data online already? */
@@ -131,6 +133,7 @@ const Sync = (() => {
     return r ? r.length : 0;
   }
   async function push() {
+    if (!cfg.baseline) return 0;          // SAFETY: never upload from a computer that has not yet downloaded the school's data
     const docs = await Store.dirtyDocs(); if (!docs.length) return 0;
     for (let i = 0; i < docs.length; i += 250) {
       const chunk = docs.slice(i, i + 250);
@@ -169,7 +172,7 @@ const Sync = (() => {
     await syncNow();
   }
   async function syncNow(quiet) {
-    if (!signedIn() || busy) return;
+    if (!signedIn() || busy || !cfg.baseline) return;
     busy = true; setStatus("syncing");
     try {
       await ensureToken();
@@ -187,6 +190,17 @@ const Sync = (() => {
   }
   function start() {
     clearInterval(timer);
+    if (signedIn() && cfg.baseline === undefined) { cfg.baseline = (cfg.lastRev || 0) > 0; saveCfg(); }   // sign-ins made before this safety existed
+    if (signedIn() && !cfg.baseline) {                                                                      // a sign-in that never finished downloading
+      cfg.access = ""; cfg.refresh = ""; cfg.lastRev = 0; saveCfg();
+      setStatus("signin", "The last sign-in was not finished, so nothing was uploaded. Please sign in again.");
+      return;
+    }
+    if (signedIn() && Store.emptyAtLoad()) {          // signed in, but this computer's local data is gone: treat it like a brand-new computer
+      cfg.access = ""; cfg.refresh = ""; cfg.lastRev = 0; cfg.baseline = false; saveCfg();
+      setStatus("signin", "This computer has no saved school data, so please sign in again to download it.");
+      return;
+    }
     if (!signedIn()) { setStatus(configured() ? "signin" : "local"); return; }
     syncNow(true);
     timer = setInterval(() => { if (!document.hidden) syncNow(true); }, 45000);
@@ -196,7 +210,7 @@ const Sync = (() => {
   window.addEventListener("focus", () => { if (signedIn() && Date.now() - lastOk > 20000) syncNow(true); });
 
   return {
-    signIn, signOut, forget, start, syncNow, replaceRemote, restoreCfg, remoteCount, pull, push, configured, signedIn,
+    signIn, signOut, forget, start, syncNow, markBaseline, replaceRemote, restoreCfg, remoteCount, pull, push, configured, signedIn,
     email: () => signedIn() ? cfg.email : "", cfg: () => ({ url: cfg.url || "", key: cfg.key || "", email: cfg.email || "" }),
     fixed: () => fixed, fileProblem: () => fileProblem, host: () => hostOf(),
     setError: m => setStatus(status, m || ""), status: () => status, lastOk: () => lastOk, lastError: () => lastError, onStatus: f => listeners.push(f),

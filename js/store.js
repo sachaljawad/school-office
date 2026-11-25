@@ -5,6 +5,7 @@
    are written, and only those are sent online by sync.js.
    ================================================================ */
 const Store = (() => {
+  let loadedCount = 0;
   const DBNAME = "school-office", VER = 1;
   let db = null, useLS = false;
   const LSDOCS = "fcg.docs.v3";
@@ -144,6 +145,7 @@ const Store = (() => {
     });
     sortAll();
     fixUp();
+    loadedCount = docs.length;
     return docs.length;
   }
   /* make older data fit the current version */
@@ -232,5 +234,5 @@ const Store = (() => {
   document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
   return { load, touch, flush, snapshot, restore, wipe, dirtyDocs, markClean, applyRemote, markAllDirty, getMeta, setMeta, hasData,
-    keys, onSaved: f => listeners.push(f), dirtyCount: () => dirty.size, usingFallback: () => useLS };
+    keys, onSaved: f => listeners.push(f), dirtyCount: () => dirty.size, usingFallback: () => useLS, emptyAtLoad: () => loadedCount === 0 };
 })();
