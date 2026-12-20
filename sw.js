@@ -2,7 +2,7 @@
    Strategy: try the network first (so a new deploy reaches everyone automatically),
    fall back to the saved copy when offline. Supabase requests are never touched here;
    offline changes are kept in the app's own database and uploaded by sync.js. */
-const CACHE = "school-office-v1";
+const CACHE = "school-office-v2";
 const SHELL = [
   "./", "index.html", "config.js", "manifest.json",
   "css/app.css", "css/print.css",

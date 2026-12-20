@@ -303,3 +303,26 @@ table.list select{border:1px solid var(--line);border-radius:6px;padding:4px 6px
 .lock-card p{margin:0 0 14px;color:var(--muted,#667)}
 .lock-ico{width:58px;height:58px;border-radius:50%;background:#14213d;color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto}
 .lock-in{width:100%;text-align:center;font-size:26px;letter-spacing:.5em;padding:10px 8px}
+
+/* salary part payment */
+.sal-sum{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:13px}
+.sal-sum div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.sal-sum .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-size:14px}
+.sal-hint{margin:10px 0 0;padding:8px 10px;border-radius:6px;font-size:13px;min-height:18px}
+.sal-hint.ok{background:#ebf7eb;color:#0a6e0a}
+.sal-hint.part{background:#fff6de;color:#6b4600}
+.sal-hint.bad{background:#fdecea;color:var(--danger)}
+.carry-note{font-size:12px;color:#8a5a00;white-space:nowrap}
+/* change log undo */
+.b-undo{color:#5b3ab0;background:#f1edfb;border-color:#d4c8f2}
+.b-undone{color:var(--danger);background:#fdecea;border-color:#f4c1bb}
+table.list tr.undone td{color:var(--muted);text-decoration:line-through}
+table.list tr.undone td:nth-last-child(-n+2){text-decoration:none}
+table.list tr.undo-row td{background:#f8f6fd}
+.undo-item{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.undo-item:last-child{border-bottom:0}
+.undo-warn{background:#fff6de;color:#6b4600;border-radius:6px;padding:8px 10px;margin-bottom:12px;font-size:13px}
+.undo-warn p{margin:0 0 6px;color:inherit}
+.undo-list{margin:6px 0 0;padding-left:18px;font-size:13px}
+.undo-list li{margin-bottom:4px}
+.btn.danger-fill{background:var(--danger);border-color:var(--danger);color:#fff}
