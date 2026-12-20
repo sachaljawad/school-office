@@ -202,6 +202,11 @@
           <small>Works when a PIN is set. The PIN is needed to open the system again.</small></div>
       </div>
       <div class="card">
+        <h2>Undo password</h2>
+        <p class="sub">Needed to undo changes from the Change Log. Keep it separate from the PIN so only a responsible person can roll changes back.</p>
+        <div id="undoPwBox"></div>
+      </div>
+      <div class="card">
         <h2>Backup</h2>
         <p class="sub">One backup file holds everything: settings, students, fee records, expenses and payroll. Each time you back up, the app saves over the same file, so there is only ever one backup file to keep. The first time, you choose where it lives (you can make a new folder, for example “School Office Backup”, on a USB drive or in Documents). You can also press <b>Back up</b> at the top of any screen. The file is also how you move the app to a new computer.</p>
         <div class="toolbar">
@@ -247,8 +252,13 @@
           <input type="month" id="lgMonth">
           <button class="btn" id="lgExport">Export to Excel</button>
         </div>
-        <p class="sub">Every payment, deletion and important change is recorded here with the date, time and who did it. Entries cannot be edited or deleted.</p>
+        <p class="sub">Every payment, deletion and important change is recorded here with the date, time and who did it. Entries cannot be edited or deleted. <b>Undo to here</b> rolls back that change and every change made after it; it needs the undo password (set it under PIN &amp; Backup). Undo is available for changes made on this computer.</p>
         <div class="grid-wrap" id="lgWrap" style="max-height:calc(100vh - 300px)"></div>
+      </div>
+      <div class="card">
+        <h2>Undo history</h2>
+        <p class="sub">Every undo is recorded here: when, by whom, and exactly which changes were rolled back.</p>
+        <div id="lgUndoWrap" style="overflow:auto"></div>
       </div>
     </div>
   </section>
@@ -574,7 +584,7 @@
         </div>
         <div class="strip" id="psSummary"></div>
         <div class="grid-wrap" id="psWrap" style="max-height:calc(100vh - 320px)"></div>
-        <div class="hint">Type bonuses, deductions (e.g. unpaid leave) and advance recovery straight into the sheet. Paying a salary records it in Finance &gt; Expenses under "Salaries" automatically.</div>
+        <div class="hint">Type bonuses, deductions (e.g. unpaid leave) and advance recovery straight into the sheet. Paying a salary records it in Finance &gt; Expenses under "Salaries" automatically. If the full salary can't be paid this month, press <b>Pay</b> and enter the amount actually paid: the balance is carried to next month's sheet as <b>Arrears b/f</b> and shown on the payslip.</div>
       </div>
     </div>
 
@@ -684,6 +694,43 @@
       <button class="btn" type="submit" value="save">Save</button>
       <button class="btn wa-btn" type="submit" value="wa" id="payWaBtn">Save &amp; WhatsApp receipt</button>
       <button class="btn primary" type="submit" value="print">Save &amp; print receipt</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Pay salary dialog (full or part payment) -->
+<dialog id="salDlg">
+  <form class="dlg" id="salForm" autocomplete="off">
+    <h3>Pay salary</h3>
+    <p id="salInfo"></p>
+    <div class="sal-sum" id="salSum"></div>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:10px 12px">
+      <div class="field"><label>Amount paid now</label><input id="salAmt" inputmode="decimal" required><small><a href="#" id="salFull" onclick="return false">Pay in full</a></small></div>
+      <div class="field"><label>Date</label><input type="date" id="salDate" required></div>
+      <div class="field"><label>Paid by</label><select id="salMethod"><option>Cash</option><option>Bank transfer</option><option>Cheque</option></select></div>
+      <div class="field" id="salNoteWrap"><label>Reason for part payment</label><input id="salNote" placeholder="e.g. Fees not collected yet"></div>
+    </div>
+    <p id="salHint" class="sal-hint"></p>
+    <div class="dlg-actions" style="margin-top:14px">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Record payment</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Undo changes dialog -->
+<dialog id="undoDlg">
+  <form class="dlg" id="undoForm" autocomplete="off">
+    <h3>Undo changes</h3>
+    <p id="undoInfo"></p>
+    <div class="scroll-box" id="undoList"></div>
+    <div class="undo-warn" id="undoWarn"></div>
+    <div id="undoNoPw" class="undo-warn"><p>An undo password has not been set yet. Set one first, then come back.</p><button class="btn" type="button" id="undoSetPw">Set undo password</button></div>
+    <div class="field" id="undoPwWrap"><label>Undo password</label><input type="password" id="undoPw" autocomplete="current-password"></div>
+    <p id="undoErr" style="color:var(--danger);min-height:18px;margin:0 0 8px"></p>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary danger-fill" type="submit" id="undoGo">Undo these changes</button>
     </div>
   </form>
 </dialog>

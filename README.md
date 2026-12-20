@@ -17,6 +17,8 @@ I built it in a day for my family's village school, where challans were typed by
 - Record payments, part payments and arrears; WhatsApp fee reminders
 - Expenses, daily cash, monthly reports and charts
 - Payroll with payslips, advances and attendance-based deductions
+- Part salary payments: pay less than the full salary and the balance is carried to next month as arrears, shown on the salary sheet, payslip and change log
+- Change log with password-protected **Undo to here**: roll back a change and everything after it; every undo is kept in a separate Undo history
 - Attendance, exams with result cards, certificates and ID cards
 - **Works offline** and installs as a desktop or phone app (PWA)
 - Optional online sync across computers using a free Supabase project
@@ -42,6 +44,7 @@ Data is protected by the staff login, the `members` list and Supabase row-level 
 - Replacing the online data with one computer's data needs a typed confirmation.
 - `supabase-setup.sql` (STEP 4) keeps the previous version of every changed record in `docs_history`, so mistakes can be recovered from the Supabase dashboard.
 - After the first sign-in the app works fully offline; changes upload automatically when the internet returns.
+- Undo points are kept on the computer where the change was made. An undo is refused if any of the affected records were changed on another computer afterwards, so nothing is overwritten silently.
 
 ## Local development with sync
 Copy `config.example.js` to `config.js`, fill in the two values, and open `index.html`. `config.js` is git-ignored.

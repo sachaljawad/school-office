@@ -108,20 +108,71 @@ const Store = (() => {
   let ver = 0, pending = new Set(), timer = null, listeners = [], frozen = false;
   Object.keys(KINDS).forEach(k => last[k] = new Map());
 
-  function touch(group) { (GROUPS[group] || [group]).forEach(k => pending.add(k)); clearTimeout(timer); timer = setTimeout(flush, 350); }
+  /* ---------- undo journal (kept on this computer only) ----------
+     Every save records how each changed record looked BEFORE the change.
+     Change-log entries made since the previous save are attached ("tags"),
+     so the app can later roll everything back to just before any entry. */
+  const NO_UNDO = new Set(["log", "photo"]);           /* the log itself and photos are never rolled back */
+  const KEEP_ON_UNDO = ["pinHash", "undoPwHash"];      /* passwords stay as they are now */
+  const J_MAX = 600, J_MAX_CHARS = 2e6;
+  let journal = [], jSeq = 0, tags = [], journalOff = false, jTimer = null;
+  const h32 = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ":" + str.length; };
+  const GONE = "\u2205";
+  function journalAdd(changes) {
+    if (journalOff) { tags = []; return; }
+    if (!changes.length && !tags.length) return;
+    journal.push({ seq: ++jSeq, ts: Date.now(), tags, ch: changes }); tags = [];
+    let chars = journal.reduce((t, j) => t + j.ch.reduce((u, c) => u + (c.b ? c.b.length : 0), 0), 0);
+    while (journal.length > J_MAX || (chars > J_MAX_CHARS && journal.length > 1)) { const j = journal.shift(); chars -= j.ch.reduce((u, c) => u + (c.b ? c.b.length : 0), 0); }
+    clearTimeout(jTimer); jTimer = setTimeout(() => setMeta("journal", { seq: jSeq, list: journal }).catch(() => {}), 200);
+  }
+  function journalReset() { journal = []; tags = []; clearTimeout(jTimer); return setMeta("journal", { seq: jSeq, list: [] }).catch(() => {}); }
+  /* called by logAct: the next save belongs to this change-log entry */
+  function tag(logId) { tags.push(logId); }
+  const canUndo = logId => journal.some(j => j.tags.includes(logId));
+  /* everything that would be rolled back if we undo back to (and including) logId */
+  function undoPlan(logId) {
+    const i = journal.findIndex(j => j.tags.includes(logId)); if (i < 0) return null;
+    const slice = journal.slice(i), docs = new Map();
+    slice.forEach(j => j.ch.forEach(c => { const k = c.k + "/" + c.i; if (!docs.has(k)) docs.set(k, { kind: c.k, id: c.i, b: c.b }); docs.get(k).h = c.h; }));
+    /* a record changed since then without going through this computer's journal (e.g. synced from
+       another computer) would be overwritten: report it instead of silently losing that change */
+    const conflicts = [...docs.values()].filter(d => h32(last[d.kind].has(d.id) ? last[d.kind].get(d.id) : GONE) !== d.h);
+    return { index: i, tags: slice.flatMap(j => j.tags), docs: [...docs.values()], conflicts };
+  }
+  async function undoTo(logId) {
+    await flush();
+    const plan = undoPlan(logId);
+    if (!plan) throw new Error("This change can no longer be undone on this computer.");
+    if (plan.conflicts.length) throw new Error("Some of these records were changed on another computer since then. Sync and try again, or undo from that computer.");
+    const keep = {}; KEEP_ON_UNDO.forEach(k => keep[k] = state.settings[k]);
+    plan.docs.forEach(d => { applyDoc(d.kind, d.id, d.b == null ? null : JSON.parse(d.b)); pending.add(d.kind); });
+    KEEP_ON_UNDO.forEach(k => { if (keep[k] !== undefined) state.settings[k] = keep[k]; });
+    sortAll(); fixUp(); if (typeof sibCache !== "undefined") sibCache = null;
+    journal.splice(plan.index); tags = [];
+    journalOff = true; const p = flush(); journalOff = false; await p;   /* the undo itself is not journalled */
+    await setMeta("journal", { seq: jSeq, list: journal });
+    return plan;
+  }
+
+  /* Saved at the end of each click / key press, so every action gets its own undo point in the journal
+     (only changed records are written; online upload is still batched by sync.js). */
+  function touch(group) { (GROUPS[group] || [group]).forEach(k => pending.add(k)); if (!timer) timer = setTimeout(flush, 0); }
   async function flush() {
-    clearTimeout(timer); if (!pending.size || frozen) return;
+    clearTimeout(timer); timer = null; if (!pending.size || frozen) return;
     const kinds = [...pending]; pending.clear();
-    const out = [];
+    const out = [], changes = [];
+    const note = (kind, id, before, after) => { if (!NO_UNDO.has(kind) && !(kind === "cfg" && id === "logo")) changes.push({ k: kind, i: id, b: before === undefined ? null : before, h: h32(after) }); };
     kinds.forEach(kind => {
       const seen = new Set(), L = last[kind];
       entries(kind).forEach(([id, obj]) => {
         if (id == null) return;
         seen.add(id); const s = JSON.stringify(obj === undefined ? null : obj);
-        if (L.get(id) !== s) { L.set(id, s); out.push(doc(kind, id, obj, false)); }
+        if (L.get(id) !== s) { note(kind, id, L.get(id), s); L.set(id, s); out.push(doc(kind, id, obj, false)); }
       });
-      [...L.keys()].forEach(id => { if (!seen.has(id)) { L.delete(id); out.push(doc(kind, id, null, true)); } });
+      [...L.keys()].forEach(id => { if (!seen.has(id)) { note(kind, id, L.get(id), GONE); L.delete(id); out.push(doc(kind, id, null, true)); } });
     });
+    journalAdd(changes);
     if (!out.length) return;
     try { await putMany("docs", out); } catch (e) { console.error(e); toast("Could not save on this computer. Please download a backup."); }
     listeners.forEach(f => f(out.length));
@@ -134,8 +185,12 @@ const Store = (() => {
   /* ---------- loading ---------- */
   async function load() {
     await open();
+    const jm = await getMeta("journal", null);
+    if (jm && Array.isArray(jm.list)) { journal = jm.list; jSeq = jm.seq || 0; }
     let docs = await all("docs");
+    journalOff = true;
     if (!docs.length && await migrateOld()) docs = await all("docs");
+    journalOff = false;
     docs.forEach(d => {
       revs.set(d.k, d.rev || 0);
       if (d.dirty) { dirty.set(d.k, d.dirty); ver = Math.max(ver, d.dirty); }
@@ -189,11 +244,13 @@ const Store = (() => {
     else if (b.state) { importLegacy(b.state, b.fin, b.logo); }
     else throw new Error("This is not a backup file from this app.");
     sortAll(); fixUp();
-    GROUPS.all.forEach(k => pending.add(k)); await flush();
+    GROUPS.all.forEach(k => pending.add(k));
+    journalOff = true; const p = flush(); journalOff = false; await p;
+    await journalReset();      /* older undo points don't apply to restored data */
   }
   /* wipe this computer (used before downloading everything from online) */
   async function wipe() {
-    frozen = true; await clearAll(); revs.clear(); dirty.clear(); Object.values(last).forEach(m => m.clear());
+    frozen = true; await clearAll(); revs.clear(); dirty.clear(); Object.values(last).forEach(m => m.clear()); journal = []; tags = [];
   }
 
   /* ---------- used by sync.js ---------- */
@@ -233,6 +290,6 @@ const Store = (() => {
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 
-  return { load, touch, flush, snapshot, restore, wipe, dirtyDocs, markClean, applyRemote, markAllDirty, getMeta, setMeta, hasData,
+  return { tag, canUndo, undoPlan, undoTo, load, touch, flush, snapshot, restore, wipe, dirtyDocs, markClean, applyRemote, markAllDirty, getMeta, setMeta, hasData,
     keys, onSaved: f => listeners.push(f), dirtyCount: () => dirty.size, usingFallback: () => useLS, emptyAtLoad: () => loadedCount === 0 };
 })();

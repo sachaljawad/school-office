@@ -138,7 +138,7 @@ function renderSetup() {
   const s = activeSub("panel-settings");
   if (s === "structure") renderStructure();
   else if (s === "conc") renderConcessions();
-  else if (s === "sec") { renderPinBox(); renderLastBackup(); }
+  else if (s === "sec") { renderPinBox(); renderUndoPwBox(); renderLastBackup(); }
   else if (s === "sync") renderSyncBox();
   else if (s === "log") renderLog();
 }
@@ -194,16 +194,121 @@ function logRows() {
   const q = $("#lgSearch").value.trim().toLowerCase(), m = $("#lgMonth").value;
   return logs.filter(l => (!m || l.ts.slice(0, 7) === m) && (!q || (l.action + " " + l.detail + " " + l.user).toLowerCase().includes(q))).slice().reverse();
 }
+const logById = id => logs.find(l => l.id === id);
+const fmtTs = ts => new Date(ts).toLocaleString();
+function logStatus(l) {
+  if (l.undo) return '<span class="badge b-undo">Undo</span>';
+  if (l.undoneBy) { const u = logById(l.undoneBy); return '<span class="badge b-undone">Undone</span>' + (u ? '<div class="muted">' + esc(fmtTs(u.ts)) + "</div>" : ""); }
+  return "";
+}
 function renderLog() {
   const rows = logRows(), shown = rows.slice(0, 500);
-  $("#lgWrap").innerHTML = rows.length ? '<table class="list"><thead><tr><th>Date &amp; time</th><th>Who</th><th>What</th><th>Details</th></tr></thead><tbody>' +
-    shown.map(l => '<tr><td class="nw">' + esc(new Date(l.ts).toLocaleString()) + "</td><td>" + esc(l.user) + "</td><td><b>" + esc(l.action) + "</b></td><td>" + esc(l.detail) + "</td></tr>").join("") + "</tbody></table>" +
+  $("#lgWrap").innerHTML = rows.length ? '<table class="list"><thead><tr><th>Date &amp; time</th><th>Who</th><th>What</th><th>Details</th><th>Status</th><th></th></tr></thead><tbody>' +
+    shown.map(l => '<tr data-id="' + esc(l.id) + '"' + (l.undoneBy ? ' class="undone"' : l.undo ? ' class="undo-row"' : "") + '><td class="nw">' + esc(fmtTs(l.ts)) + "</td><td>" + esc(l.user) + "</td><td><b>" + esc(l.action) + "</b></td><td>" + esc(l.detail) +
+      "</td><td>" + logStatus(l) + '</td><td class="acts">' + (!l.undo && !l.undoneBy && Store.canUndo(l.id) ? '<button class="btn sm lgUndo" title="Undo this change and every change made after it">Undo to here</button>' : "") + "</td></tr>").join("") + "</tbody></table>" +
     (rows.length > 500 ? '<p class="muted" style="padding:8px">Showing the latest 500 of ' + rows.length + ". Export to Excel to see all.</p>" : "")
     : '<div class="empty">Nothing recorded' + ($("#lgSearch").value || $("#lgMonth").value ? " for this search" : " yet") + ".</div>";
+  renderUndoHistory();
+}
+/* the separate record of every undo */
+function renderUndoHistory() {
+  const list = logs.filter(l => l.undo).slice().reverse();
+  $("#lgUndoWrap").innerHTML = list.length ? '<table class="list"><thead><tr><th>Undone on</th><th>Who</th><th>Rolled back to just before</th><th class="r">Changes undone</th><th>What was undone</th></tr></thead><tbody>' +
+    list.map(l => { const u = l.undo, en = u.entries || [];
+      return '<tr><td class="nw">' + esc(fmtTs(l.ts)) + "</td><td>" + esc(l.user) + "</td><td><b>" + esc(u.toAction || "") + '</b><div class="muted">' + esc(u.toTs ? fmtTs(u.toTs) : "") + '</div></td><td class="r">' + en.length +
+        "</td><td><details><summary>Show " + en.length + " change" + (en.length === 1 ? "" : "s") + '</summary><ul class="undo-list">' +
+        en.map(e => "<li><span class=\"muted\">" + esc(fmtTs(e.ts)) + " &middot; " + esc(e.user) + "</span><br><b>" + esc(e.action) + "</b> " + esc(e.detail) + "</li>").join("") + "</ul></details></td></tr>"; }).join("") + "</tbody></table>"
+    : '<p class="muted">Nothing has been undone.</p>';
 }
 $("#lgSearch").oninput = renderLog; $("#lgMonth").onchange = renderLog;
 $("#lgExport").onclick = () => {
   const rows = logRows(); if (!rows.length) return toast("Nothing to export.");
-  download(buildXlsx([["Date", "Time", "Who", "What", "Details"], ...rows.map(l => { const d = new Date(l.ts); return [fmtDate(isoDate(d)), d.toLocaleTimeString(), l.user, l.action, l.detail]; })],
-    [13, 12, 22, 24, 70], "Change Log"), "Change-Log-" + today() + ".xlsx");
+  const st = l => { if (l.undo) return "Undo"; const u = l.undoneBy && logById(l.undoneBy); return u ? "Undone on " + fmtDate(isoDate(new Date(u.ts))) + " by " + u.user : ""; };
+  download(buildXlsx([["Date", "Time", "Who", "What", "Details", "Status"], ...rows.map(l => { const d = new Date(l.ts); return [fmtDate(isoDate(d)), d.toLocaleTimeString(), l.user, l.action, l.detail, st(l)]; })],
+    [13, 12, 22, 24, 70, 30], "Change Log"), "Change-Log-" + today() + ".xlsx");
 };
+
+/* ================================================================
+   Undo password (separate from the 4-digit PIN)
+   ================================================================ */
+async function undoPwHashOf(pw, salt) {
+  if (window.crypto && crypto.subtle && window.TextEncoder) {
+    const enc = new TextEncoder(), k = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode("school-office-undo|" + salt), iterations: 150000, hash: "SHA-256" }, k, 256);
+    return "p1:" + salt + ":" + [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return "f1:" + salt + ":" + pinHash("undo|" + salt + "|" + pw);       /* very old browsers only */
+}
+async function undoPwMake(pw) { const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); return undoPwHashOf(pw, salt); }
+async function undoPwCheck(pw) {
+  const stored = state.settings.undoPwHash || "", [alg, salt] = stored.split(":");
+  if (!stored || !salt) return false;
+  if (alg === "p1" && !(window.crypto && crypto.subtle)) throw new Error("This browser can't check the undo password. Open the app in Chrome or Edge.");
+  return (await undoPwHashOf(pw, salt)) === stored;
+}
+function renderUndoPwBox() {
+  const on = !!state.settings.undoPwHash, pw = (id, lbl) => '<div class="field"><label>' + lbl + '</label><input type="password" id="' + id + '" autocomplete="new-password"></div>';
+  $("#undoPwBox").innerHTML = (on ? '<p><span class="badge b-paid">Undo password is set</span></p><div class="pin-box">' + pw("upCur", "Current password") + pw("upNew", "New password") + pw("upNew2", "Type new password again") + '<button class="btn primary" id="upChange">Change password</button></div>'
+    : '<p><span class="badge b-unpaid">Not set</span> Undo in the Change Log is not possible until a password is set.</p><div class="pin-box">' + pw("upNew", "New password (at least 6 characters)") + pw("upNew2", "Type it again") + '<button class="btn primary" id="upSet">Set undo password</button></div>') +
+    '<p class="hint">Give this password only to the person who is allowed to undo changes (for example the principal or owner). If it is forgotten it cannot be recovered.</p>';
+}
+$("#undoPwBox").addEventListener("click", async e => {
+  const id = e.target.id; if (id !== "upSet" && id !== "upChange") return;
+  const v = s => ($(s) || {}).value || "";
+  if (v("#upNew").length < 6) return toast("The password must be at least 6 characters.");
+  if (v("#upNew") !== v("#upNew2")) return toast("The two passwords do not match.");
+  e.target.disabled = true;
+  try {
+    if (id === "upChange" && !(await undoPwCheck(v("#upCur")))) { e.target.disabled = false; return toast("The current password is not correct."); }
+    state.settings.undoPwHash = await undoPwMake(v("#upNew"));
+    logAct(id === "upSet" ? "Undo password set" : "Undo password changed", "", { sec: true });
+    save(); renderUndoPwBox(); toast(id === "upSet" ? "Undo password set." : "Undo password changed.");
+  } catch (err) { e.target.disabled = false; toast(err.message); }
+});
+
+/* ================================================================
+   Undo: roll everything back to just before a change-log entry
+   ================================================================ */
+let undoTarget = null, undoFails = 0, undoWaitUntil = 0;
+$("#lgWrap").addEventListener("click", e => { const b = e.target.closest(".lgUndo"); if (b) openUndo(b.closest("tr").dataset.id); });
+function openUndo(id) {
+  const target = logById(id), plan = Store.undoPlan(id);
+  if (!target || !plan) { toast("This change can no longer be undone on this computer."); return renderLog(); }
+  undoTarget = id;
+  const set = new Set(plan.tags), list = logs.filter(l => set.has(l.id) && !l.undo).slice().reverse();
+  const others = logs.filter(l => l.ts >= target.ts && !set.has(l.id) && !l.undo && !l.sec && !l.undoneBy).length;
+  $("#undoInfo").innerHTML = "Everything back to just before <b>" + esc(target.action) + "</b> (" + esc(fmtTs(target.ts)) + ") will be undone: <b>" + list.length + " change" + (list.length === 1 ? "" : "s") +
+    "</b>, newest first below. The undo is recorded in the Change Log and in Undo history.";
+  $("#undoList").innerHTML = list.map(l => '<div class="undo-item"><span class="muted">' + esc(fmtTs(l.ts)) + " &middot; " + esc(l.user) + "</span><br><b>" + esc(l.action) + "</b> " + esc(l.detail) + "</div>").join("");
+  const warn = [];
+  if (plan.conflicts.length) warn.push("Some of these records were changed on another computer afterwards, so this undo can't be done safely here. Wait for sync to finish and try again, or undo from that computer.");
+  if (others) warn.push(others + " change" + (others === 1 ? " was" : "s were") + " made on another computer in this period. Those are not part of this undo.");
+  $("#undoWarn").innerHTML = warn.map(w => "<p>" + esc(w) + "</p>").join(""); $("#undoWarn").style.display = warn.length ? "" : "none";
+  const noPw = !state.settings.undoPwHash;
+  $("#undoPwWrap").style.display = noPw ? "none" : ""; $("#undoNoPw").style.display = noPw ? "" : "none";
+  $("#undoGo").disabled = noPw || plan.conflicts.length > 0;
+  $("#undoPw").value = ""; $("#undoErr").textContent = "";
+  $("#undoDlg").showModal(); if (!noPw) $("#undoPw").focus();
+}
+$("#undoSetPw").onclick = () => { $("#undoDlg").close(); document.querySelector('#panel-settings .subtab[data-sub=sec]').click(); setTimeout(() => { const f = $("#upNew"); if (f) { f.scrollIntoView({ block: "center" }); f.focus(); } }, 50); };
+$("#undoForm").addEventListener("submit", async e => {
+  e.preventDefault(); if (!undoTarget) return;
+  if (Date.now() < undoWaitUntil) { $("#undoErr").textContent = "Too many wrong tries. Please wait " + Math.ceil((undoWaitUntil - Date.now()) / 1000) + " seconds."; return; }
+  const btn = $("#undoGo"); btn.disabled = true; $("#undoErr").textContent = "Checking...";
+  try {
+    if (!(await undoPwCheck($("#undoPw").value))) {
+      undoFails++; if (undoFails >= 5) { undoFails = 0; undoWaitUntil = Date.now() + 60000; }
+      $("#undoErr").textContent = "Wrong password."; $("#undoPw").value = ""; $("#undoPw").focus(); btn.disabled = false; return;
+    }
+    undoFails = 0;
+    const target = logById(undoTarget), plan = await Store.undoTo(undoTarget);
+    const set = new Set(plan.tags), undone = logs.filter(l => set.has(l.id) && !l.undo);
+    const rec = logAct("Changes undone", undone.length + " change" + (undone.length === 1 ? "" : "s") + " undone, back to just before \u201c" + target.action + "\u201d of " + fmtTs(target.ts),
+      { undo: { to: target.id, toTs: target.ts, toAction: target.action, records: plan.docs.length, entries: undone.map(l => ({ id: l.id, ts: l.ts, user: l.user, action: l.action, detail: l.detail })) } });
+    undone.forEach(l => l.undoneBy = rec.id);
+    Store.touch("log"); await Store.flush();
+    $("#undoDlg").close(); undoTarget = null;
+    bindSettings(); renderLogo(); if (typeof updateLockBtn === "function") updateLockBtn();
+    renderLog(); toast(undone.length + " change" + (undone.length === 1 ? "" : "s") + " undone.");
+  } catch (err) { $("#undoErr").textContent = err.message || "Could not undo."; btn.disabled = false; }
+});

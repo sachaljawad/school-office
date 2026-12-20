@@ -95,9 +95,12 @@ function saveExam() { Store.touch("exam"); }
    ================================================================ */
 function deviceUser() { try { return localStorage.getItem("fcg.user") || ""; } catch (e) { return ""; } }
 function currentUser() { return (typeof Sync !== "undefined" && Sync.email()) || deviceUser() || "Admin"; }
-function logAct(action, detail) {
-  logs.push({ id: uid(), ts: new Date().toISOString(), user: currentUser(), action, detail: String(detail || "") });
+function logAct(action, detail, extra) {
+  const l = { id: uid(), ts: new Date().toISOString(), user: currentUser(), action, detail: String(detail || ""), ...(extra || {}) };
+  logs.push(l);
+  if (!l.undo && !l.sec) Store.tag(l.id);    /* the changes saved with this entry can be undone later */
   Store.touch("log");
+  return l;
 }
 
 /* ================================================================
