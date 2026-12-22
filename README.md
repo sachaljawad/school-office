@@ -20,6 +20,7 @@ I built it in a day for my family's village school, where challans were typed by
 - Month end in one step: **Start next month** adds every unpaid fee to Arrears and moves the fee month, issue date and due date forward
 - Earlier months' challans can be reprinted exactly as issued, stamped **PAID** or **CARRIED FORWARD**
 - Correct an issued challan in any earlier month: fix wrong fee amounts or wrongly entered payments. Advances and arrears on later challans are worked out again, the student table can be fixed at the same time, and revised challans can be printed
+- Advance fees: record money paid ahead for any student (with a receipt); it is taken off their next challans automatically
 - Part salary payments: pay less than the full salary and the balance is carried to next month as arrears, shown on the salary sheet, payslip and change log
 - Change log with password-protected **Undo to here**: roll back a change and everything after it; every undo is kept in a separate Undo history
 - Attendance, exams with result cards, certificates and ID cards
