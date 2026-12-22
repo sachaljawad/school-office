@@ -196,6 +196,12 @@ function renderHist() {
   else if (x.bal > 0) h += '<div style="margin-top:10px"><button class="btn primary sm" data-h="pay">Receive payment</button></div>';
   if (recsOf(rec.skey).some(r => r.payments.some(q => q.adj)))
     h += '<p class="muted" style="margin:8px 0 0;font-size:12px">Advance shown wrong after an earlier fix? <a href="#" data-h="rebal">Recalculate advances for ' + esc(rec.name) + "</a></p>";
+  const ac = arrearsCheck(rec);
+  if (ac) h += '<div class="fix-note"><b>Arrears don\'t match</b><p style="margin:4px 0 0">' + esc(ac.tgt.month) + "'s challan has <b>" + money(ac.actual) + "</b> arrears, but " +
+    (ac.from ? "the unpaid balance carried into it is <b>" + money(ac.expected) + "</b> (" + esc(ac.from.map(x => x.month + " " + fmt(Math.max(0, rc(x).bal))).join(", ")) + ")"
+             : esc(ac.open.map(x => x.month).join(", ")) + " is not marked as carried there and is still being collected separately") +
+    ". " + (ac.open && ac.openSum === ac.actual ? '<a href="#" data-h="recarry">Mark ' + esc(ac.open.map(x => x.month).join(", ")) + " as carried into " + esc(ac.tgt.month) + "</a> (collect it on " + esc(ac.tgt.month) + "'s challan) or " : "") +
+    '<a href="#" data-h="fixarrears">Set ' + esc(ac.tgt.month) + " arrears to " + money(ac.expected) + "</a>" + (ac.open ? " (collect it separately)" : "") + "</p></div>";
   h += effectsHtml(rec);
   $("#histBody").innerHTML = h;
 }
@@ -207,7 +213,7 @@ $("#histBody").addEventListener("click", e => {
     const snap = finSnap(rec.skey);
     logAct("Payment deleted", money(num(p.amount)) + " of " + rec.name + " for " + rec.month + " (receipt " + (p.rno || "-") + ")");
     rec.payments = rec.payments.filter(q => q !== p);
-    rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);
+    rebalanceAdvances(rec.skey); syncCarried(rec.skey, snap); histEffects = finEffects(rec.skey, snap);
   }
   else if (act === "editpay") { const p = rec.payments.find(q => q.id === a.dataset.pid); if (p) openPayEdit(rec, p); return; }
   else if (act === "reprint") { const r2 = fin.records.find(q => q.id === a.dataset.rid); if (r2) printRecordChallans([r2], { revised: true }); return; }
@@ -219,12 +225,28 @@ $("#histBody").addEventListener("click", e => {
   else if (act === "feesave") { if (!saveFeeEdit(rec)) return; }
   else if (act === "applylater") { applyFeeChangeLater(rec, a.dataset.rid); }
   else if (act === "rebal") {
-    const snap = finSnap(rec.skey); rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);
+    const snap = finSnap(rec.skey); rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);   /* advances only; arrears are checked separately */
     if (!histEffects.length) { toast("Advances for " + rec.name + " were already correct."); return; }
     logAct("Advances recalculated", rec.name + ": " + histEffects.map(e => { const r = fin.records.find(q => q.id === e.id); return (r ? r.month : "") + " advance " + fmt(e.advFrom) + " \u2192 " + fmt(e.advTo); }).join(", "));
   }
   else if (act === "unfine") { logAct("Late fine removed", money(num(rec.fineCharged)) + " for " + rec.name + ", " + rec.month); rec.fineCharged = 0; }
-  else if (act === "uncarry") { rec.carried = false; logAct("Carry forward undone", rec.name + ", " + rec.month); }
+  else if (act === "uncarry") {
+    const snap = finSnap(rec.skey), tgt = carryTarget(rec);
+    logAct("Carry forward undone", rec.name + ", " + rec.month + (tgt ? ": " + money(Math.max(0, rc(rec).bal)) + " taken off the Arrears of " + tgt.month : ""));
+    rec.carried = false; syncCarried(rec.skey, snap); histEffects = finEffects(rec.skey, snap);
+  }
+  else if (act === "recarry") {
+    const c = arrearsCheck(rec); if (!c || !c.open) return renderHist();
+    logAct("Carry forward restored", rec.name + ": " + c.open.map(x => x.month + " " + money(rc(x).bal)).join(", ") + " marked as carried into " + c.tgt.month);
+    c.open.forEach(x => { x.carried = true; x.carriedAt = c.tgt.created - 1; }); histEffects = null;
+  }
+  else if (act === "fixarrears") {
+    const c = arrearsCheck(rec); if (!c) return renderHist();
+    const snap = finSnap(rec.skey), d = c.expected - c.actual;
+    logAct("Arrears corrected", rec.name + ", " + c.tgt.month + " (challan " + c.tgt.challanNo + "): Arrears " + fmt(c.actual) + " \u2192 " + fmt(c.expected) + " to match the balance carried from earlier months");
+    addArrears(c.tgt, d); if (c.tgt.month === curMonthLabel()) addArrearsColumn(c.tgt, d);
+    rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);
+  }
   else if (act === "pay") { $("#histDlg").close(); return openPay(rec); }
   else if (act === "rcpt" || act === "warc") { const p = rec.payments.find(q => q.id === a.dataset.pid); if (p) (act === "rcpt" ? printReceipt : waReceipt)(rec, p); return; }
   else if (act === "stmt") { $("#histDlg").close(); return openStatement(rec.skey); }
@@ -263,7 +285,42 @@ function rebalanceAdvances(k) {
     rec.payments.push({ id: uid(), adj: true, date, amount: want - left, method: "Advance adjusted", ref: "" });
   });
 }
-const finSnap = k => new Map(recsOf(k).map(r => [r.id, { adv: advIn(r), bal: rc(r).bal }]));
+const finSnap = k => new Map(recsOf(k).map(r => [r.id, { adv: advIn(r), bal: rc(r).bal, carried: !!r.carried }]));
+/* After anything changes an earlier challan, keep the balance carried from it into a later challan's Arrears in step:
+   the later challan's Arrears goes up or down by exactly the change in the carried amount. Oldest first, so a change
+   to December that alters January is passed on to February too if January was carried as well. */
+function syncCarried(k, snap) {
+  const cur = curMonthLabel();
+  recsOf(k).forEach(rec => {
+    const o = snap.get(rec.id); if (!o) return;
+    if (!o.carried && rec.carried) return;                 /* newly carried: the caller has added it already */
+    const bal = rc(rec).bal, oldAmt = o.carried ? Math.max(0, o.bal) : 0, newAmt = rec.carried ? Math.max(0, bal) : 0, d = Math.round((newAmt - oldAmt) * 100) / 100;
+    if (d) { const tgt = carryTarget(rec);
+      if (tgt) { addArrears(tgt, d); if (tgt.month === cur) addArrearsColumn(rec, d); }
+      else addArrearsColumn(rec, d); }                     /* next challan not printed yet: it is in the Arrears column */
+    if (rec.carried && bal <= 0) rec.carried = false;
+  });
+  rebalanceAdvances(k);
+}
+/* Arrears on a later challan that don't match the balances carried into it (e.g. changed before this fix) */
+function arrearsCheck(rec) {
+  /* look at the challan this one was carried into, this one itself, and the student's next challan */
+  const next = recsOf(rec.skey).find(x => x.created > rec.created);
+  for (const t of [rec.carried ? carryTarget(rec) : null, rec, next]) { const c = t && arrearsCheckOn(t); if (c) return c; }
+  return null;
+}
+function arrearsCheckOn(tgt) {
+  const from = recsOf(tgt.skey).filter(x => x !== tgt && x.carried && carryTarget(x) === tgt);
+  const expected = Math.round(from.reduce((t, x) => t + Math.max(0, rc(x).bal), 0) * 100) / 100;
+  const actual = num((tgt.items.find(i => key(i[0]) === "arrears") || [0, 0])[1]);
+  if (!from.length) {
+    /* arrears on this challan, but the earlier balance is no longer marked as carried here */
+    const open = recsOf(tgt.skey).filter(x => x.created < tgt.created && !x.carried && rc(x).bal > 0);
+    const openSum = Math.round(open.reduce((t, x) => t + rc(x).bal, 0) * 100) / 100;
+    return actual > 0 && open.length ? { tgt, expected: 0, actual, open, openSum } : null;
+  }
+  return expected !== actual ? { tgt, expected, actual, from } : null;
+}
 /* what a correction changed on the student's other challans */
 function finEffects(k, snap) {
   return recsOf(k).map(r => { const o = snap.get(r.id); return o && (o.adv !== advIn(r) || o.bal !== rc(r).bal) ? { id: r.id, advFrom: o.adv, advTo: advIn(r), balFrom: o.bal, balTo: rc(r).bal } : null; }).filter(Boolean);
@@ -279,7 +336,7 @@ function effectsHtml(rec) {
       "Balance now <b>" + money(Math.max(0, e.balTo)) + "</b>" + (e.balTo < 0 ? " (advance " + fmt(-e.balTo) + ")" : "") + '. <a href="#" data-h="reprint" data-rid="' + r.id + '">Print revised ' + esc(r.month) + " challan</a></li>"); });
   /* this challan now has money owing, but a later challan has already been issued */
   const x = rc(rec), later = recsOf(rec.skey).filter(r => r.created > rec.created).pop();
-  if (x.bal > 0 && !rec.carried && later)
+  if (x.bal > 0 && !rec.carried && later && !arrearsCheck(rec))
     h.push("<li>" + esc(rec.month) + " now has <b>" + money(x.bal) + "</b> unpaid. " + '<a href="#" data-h="toarrears" data-rid="' + later.id + '">Add it to the ' + esc(later.month) + " challan as arrears</a>, or leave it here to collect separately.</li>");
   return h.length ? '<div class="fix-note"><b>Effect on other challans</b><ul>' + h.join("") + "</ul></div>" : "";
 }
@@ -321,7 +378,7 @@ $("#pcForm").addEventListener("submit", e => {
   const snap = finSnap(rec.skey);
   logAct("Payment corrected", rec.name + ", " + rec.month + " (receipt " + (p.rno || "-") + "): " + ch.join(", ") + (why ? ". Reason: " + why : ""));
   Object.assign(p, nw, { corrected: { at: new Date().toISOString(), by: currentUser(), from: old, why } });
-  rebalanceAdvances(rec.skey);
+  rebalanceAdvances(rec.skey); syncCarried(rec.skey, snap);
   histEffects = finEffects(rec.skey, snap);
   $("#pcDlg").close(); pcCtx = null; saveFin(); renderHist(); renderFinance();
   toast("Payment corrected." + (histEffects.some(x => x.id !== rec.id) ? " Later challans were updated, see below." : ""));
@@ -418,11 +475,7 @@ function saveFeeEdit(rec) {
   logAct("Challan fees corrected", rec.name + ", " + rec.month + " (challan " + rec.challanNo + "): " + diff.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(total) + (why ? ". Reason: " + why : ""));
   rec.items = items; rec.total = total; rec.corrected = true; rec.feesCorrected = { at: new Date().toISOString(), by: currentUser(), from: oldItems, why };
   /* this challan's unpaid balance was already carried into a later challan's Arrears: keep that in step */
-  if (rec.carried) {
-    const delta = Math.max(0, rc(rec).bal) - Math.max(0, oldBal), tgt = carryTarget(rec);
-    if (delta) { if (tgt) { addArrears(tgt, delta); if (tgt.month === curMonthLabel()) addArrearsColumn(rec, delta); } else addArrearsColumn(rec, delta); }
-    if (rc(rec).bal <= 0) rec.carried = false;
-  }
+  syncCarried(rec.skey, snap);
   /* correct the student's own fees so the next challans are right */
   if (toStudent) { const st = studentOf(rec);
     if (st) items.forEach(([l, a]) => { const col = state.feeCols.find(c => key(c.name) === key(l) && key(c.name) !== "arrears"); if (col && old.get(l) !== a && num(st.fees[col.id]) === old.get(l)) setFee(st, col.id, String(a)); });
@@ -445,6 +498,7 @@ function applyFeeChangeLater(rec, laterId) {
   const snap = finSnap(rec.skey), oldTotal = num(later.total), d = [];
   lastFeeEdit.changes.forEach(([l, a, b]) => { const it = later.items.find(i => key(i[0]) === key(l) && num(i[1]) === a); if (it) { it[1] = b; d.push(l + " " + fmt(a) + " \u2192 " + fmt(b)); } });
   later.total = later.items.reduce((t, i) => t + num(i[1]), 0); later.corrected = true;
+  syncCarried(rec.skey, snap);
   logAct("Challan fees corrected", later.name + ", " + later.month + " (challan " + later.challanNo + "): " + d.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(later.total) + ". Same correction as " + rec.month);
   rebalanceAdvances(rec.skey);
   const prev = (histEffects || []).filter(e => e.self);
