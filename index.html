@@ -99,8 +99,7 @@
     </div>
 
     <div class="card">
-      <h2>This challan run</h2>
-      <p class="sub">Change these each month before printing.</p>
+      <div class="toolbar" style="margin:0 0 4px"><div><h2 style="margin:0">This challan run</h2><p class="sub" style="margin:2px 0 0">At the end of the month press <b>Start next month</b>: unpaid fees are added as Arrears and the month and dates move forward.</p></div><span class="grow"></span><button class="btn primary" type="button" id="nmOpen">Start next month</button></div>
       <div class="form-grid">
         <div class="field"><label>Fee month</label><input data-s="feeMonth" placeholder="e.g. December 2026"></div>
         <div class="field"><label>Issue date</label><input type="date" data-s="issueDate"></div>
@@ -297,7 +296,9 @@
   <section class="panel" id="panel-preview">
     <div class="card no-print">
       <div class="toolbar" style="margin-bottom:14px">
-        <label class="status">Generate challans for</label>
+        <label class="status">Month</label>
+        <select id="chMonth" title="Pick an earlier month to see or reprint its challans with a PAID / CARRIED FORWARD stamp"></select>
+        <label class="status">Students</label>
         <select id="scope"></select>
         <span class="grow"></span>
         <label class="check" title="Adds these challans to Finance > Fee Collection so you can track payments"><input type="checkbox" id="recFin"> Record in Finance when printing</label>
@@ -305,6 +306,7 @@
         <button class="btn primary big" id="printBtn">Print / Save as PDF</button>
       </div>
       <div class="stats" id="stats"></div>
+      <div class="hint" id="pastNote" hidden></div>
       <div class="hint">In the print window choose <b>Landscape</b>, paper <b>A4</b>, margins <b>None</b>, and tick <b>Background graphics</b>. To get a PDF, choose "Save as PDF" as the printer.</div>
     </div>
     <div class="pages" id="pages"></div>
@@ -489,7 +491,7 @@
           <button class="btn primary" id="fcFind">Receive payment</button>
           <button class="btn" id="fcBulkPaid">Mark selected as paid</button>
           <button class="btn wa-btn" id="fcWa">WhatsApp reminders</button>
-          <button class="btn" id="fcCarry" title="Put each student's unpaid balance into the Arrears column for the next challans">Carry dues to Arrears</button>
+          <button class="btn" id="fcCarry" title="Add each student's unpaid fees to Arrears and move the challans to next month">Start next month</button>
           <button class="btn" id="fcExport">Export to Excel</button>
         </div>
         <div class="strip" id="fcSummary"></div>
@@ -731,6 +733,28 @@
     <div class="dlg-actions">
       <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
       <button class="btn primary danger-fill" type="submit" id="undoGo">Undo these changes</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Start next month dialog -->
+<dialog id="nmDlg">
+  <form class="dlg" id="nmForm" autocomplete="off">
+    <h3>Start next month's challans</h3>
+    <p>Current fee month: <b id="nmCur"></b></p>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr;gap:10px 12px">
+      <div class="field"><label>New fee month</label><input id="nmMonth" placeholder="e.g. January 2027" required></div>
+      <div class="field"><label>Issue date</label><input type="date" id="nmIssue"></div>
+      <div class="field"><label>Due date</label><input type="date" id="nmDue"></div>
+    </div>
+    <div class="undo-warn" id="nmWarn"></div>
+    <div class="sal-sum" id="nmSum"></div>
+    <p class="muted" style="margin:0 0 4px">Unpaid fees that go into the Arrears column:</p>
+    <div class="scroll-box" id="nmList"></div>
+    <p class="hint" style="margin-top:10px">The old unpaid challans are marked "Carried forward" so the money is collected on the new challan and not counted twice. You can undo this from the Change Log.</p>
+    <div class="dlg-actions">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit" id="nmGo">Carry arrears and start month</button>
     </div>
   </form>
 </dialog>

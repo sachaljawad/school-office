@@ -218,28 +218,81 @@ $("#fcDelMonth").onclick = () => {
   fin.records = fin.records.filter(r => r.month !== m); logAct("Month's records deleted", n + " challan record(s) for " + m); saveFin(); $("#fcMonth").value = ""; renderFees();
 };
 
-/* ---------- Carry unpaid balances into the Arrears column ---------- */
-$("#fcCarry").onclick = () => {
-  const dues = new Map(), has = new Set();
-  fin.records.forEach(r => { has.add(r.skey); const o = rc(r).out; if (o > 0) dues.set(r.skey, (dues.get(r.skey) || 0) + o); });
+/* ---------- Start next month: carry unpaid balances into Arrears and move the fee month ---------- */
+/* "December 2026" -> { m: 12, y: 2026 } (also understands "Dec 2026", "Dec-26") */
+function parseFeeMonth(t) {
+  t = String(t || "").toLowerCase();
+  const i = MONTHS.findIndex(m => t.includes(m.toLowerCase()) || new RegExp("\\b" + m.slice(0, 3).toLowerCase() + "\\b").test(t));
+  if (i < 0) return null;
+  let y = (/\b(20\d{2}|19\d{2})\b/.exec(t) || [])[1];
+  if (!y) { const yy = /\b[-' ]?(\d{2})\s*$/.exec(t); y = yy ? 2000 + +yy[1] : new Date().getFullYear(); }
+  return { m: i + 1, y: +y };
+}
+const nextFeeMonthLabel = t => { const p = parseFeeMonth(t); if (!p) return ""; const n = p.m === 12 ? { m: 1, y: p.y + 1 } : { m: p.m + 1, y: p.y }; return MONTHS[n.m - 1] + " " + n.y; };
+/* same day next month (31 Jan -> 28/29 Feb) */
+function addMonthIso(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return iso || "";
+  let [y, m, d] = iso.split("-").map(Number); m++; if (m > 12) { m = 1; y++; }
+  d = Math.min(d, new Date(y, m, 0).getDate());
+  return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+/* what each student still owes: unpaid challans, plus balances already carried but not yet put on a new challan
+   (so running this twice never wipes the arrears) */
+function duesForCarry() {
+  const dues = new Map(), has = new Set(), add = (k, v) => dues.set(k, (dues.get(k) || 0) + v);
+  fin.records.forEach(r => {
+    has.add(r.skey); const x = rc(r);
+    if (x.out > 0) add(r.skey, x.out);
+    else if (x.st === "carried" && x.bal > 0 && !fin.records.some(n => n.skey === r.skey && n !== r && n.created > (r.carriedAt || 0))) add(r.skey, x.bal);
+  });
+  return { dues, has };
+}
+let nmPlan = null;
+function openNextMonth() {
+  const S = state.settings, cur = curMonthLabel();
+  const { dues, has } = duesForCarry();
   const targets = activeRows().filter(r => has.has(skey(r)));
-  if (!targets.length) return toast("None of the students in step 2 have recorded challans yet.");
-  const withDues = targets.filter(r => dues.get(skey(r)) > 0), total = withDues.reduce((s, r) => s + dues.get(skey(r)), 0);
-  if (!confirm("This prepares the next month's challans:\n\n" +
-    "• " + withDues.length + " student(s) get their unpaid balance (total " + money(total) + ") put in the Arrears column in step 2.\n" +
-    "• Students who have paid everything get Arrears cleared.\n" +
-    "• The old unpaid challans are marked 'Carried forward' so the amount is not counted twice.\n\nContinue?")) return;
+  const withDues = targets.filter(r => dues.get(skey(r)) > 0), total = withDues.reduce((t, r) => t + dues.get(skey(r)), 0);
+  const recordedNow = fin.records.filter(r => r.month === cur).length;
+  nmPlan = { dues, targets, withDues, total };
+  $("#nmCur").textContent = cur || "(not set)";
+  $("#nmMonth").value = nextFeeMonthLabel(cur);
+  $("#nmIssue").value = addMonthIso(S.issueDate); $("#nmDue").value = addMonthIso(S.dueDate);
+  const warn = [];
+  if (S.movedTo && S.movedTo === cur && !recordedNow)
+    warn.push("You already moved to " + cur + " and its challans have not been printed yet. Print " + cur + "'s challans first, otherwise you would skip a month.");
+  else if (!recordedNow && fin.records.length)
+    warn.push("No challans have been printed (recorded) for " + (cur || "the current month") + " yet. Arrears will be worked out from the challans recorded so far.");
+  $("#nmWarn").innerHTML = warn.map(w => "<p>" + esc(w) + "</p>").join(""); $("#nmWarn").style.display = warn.length ? "" : "none";
+  $("#nmSum").innerHTML = "<div><span>Students with unpaid fees</span><b>" + withDues.length + "</b></div><div><span>Total added as arrears</span><b>" + money(total) + "</b></div>" +
+    "<div><span>Students fully paid (arrears cleared)</span><b>" + (targets.length - withDues.length) + "</b></div>";
+  $("#nmList").innerHTML = withDues.length ? withDues.slice().sort((a, b) => dues.get(skey(b)) - dues.get(skey(a))).map(r =>
+    '<div class="undo-item" style="display:flex;justify-content:space-between;gap:10px"><span><b>' + esc(r.name) + '</b> <span class="muted">' + esc(r.father) + " &middot; Class " + esc(r.cls) + "</span></span><b>" + fmt(dues.get(skey(r))) + "</b></div>").join("")
+    : '<p class="muted" style="margin:6px 0">Nobody has unpaid fees. Arrears will be cleared for everyone.</p>';
+  $("#nmGo").disabled = !!(S.movedTo && S.movedTo === cur && !recordedNow);
+  $("#nmDlg").showModal();
+}
+$("#fcCarry").onclick = openNextMonth;
+$("#nmOpen").onclick = openNextMonth;
+$("#nmForm").addEventListener("submit", e => {
+  e.preventDefault(); if (!nmPlan) return;
+  const S = state.settings, from = curMonthLabel(), to = $("#nmMonth").value.trim();
+  if (!to) return toast("Type the new fee month, e.g. January 2027.");
+  if (to.toLowerCase() === from.toLowerCase()) return toast("The new fee month is the same as the current one.");
+  const { dues, targets, withDues, total } = nmPlan;
+  logAct("Moved to next month", from + " \u2192 " + to + ": " + withDues.length + " student(s) with unpaid fees, " + money(total) + " added as arrears");
   let col = state.feeCols.find(c => key(c.name) === "arrears");
   if (!col) { col = { id: uid(), name: "Arrears" }; state.feeCols.push(col); }
   targets.forEach(r => { const d = dues.get(skey(r)) || 0; setFee(r, col.id, d > 0 ? String(Math.round(d * 100) / 100) : ""); });
-  logAct("Dues carried to Arrears", withDues.length + " student(s), total " + money(total));
-  const keys = new Set(targets.map(skey));
-  const now = Date.now();
+  const keys = new Set(targets.map(skey)), now = Date.now();
   fin.records.forEach(r => { if (keys.has(r.skey) && rc(r).out > 0) { r.carried = true; r.carriedAt = now; } });
-  save(); saveFin(); renderFees();
-  toast("Arrears updated for " + targets.length + " students. Change the fee month in step 1 before printing the next challans.");
-};
-
+  S.feeMonth = to; S.movedTo = to;
+  if ($("#nmIssue").value) S.issueDate = $("#nmIssue").value;
+  if ($("#nmDue").value) S.dueDate = $("#nmDue").value;
+  save(); saveFin(); bindSettings(); $("#nmDlg").close(); nmPlan = null;
+  renderFees(); if (typeof renderPreview === "function") renderPreview();
+  toast("Ready for " + to + ": unpaid fees added as Arrears. Go to Challans and print.");
+});
 $("#fcExport").onclick = () => {
   const rows = fcRows(); if (!rows.length) return toast("Nothing to export.");
   const head = ["Month", "Challan No", "Roll / GR No", "Student Name", "Father Name", "Class", "Section", "Fee Amount", "Late Fine", "Amount Due", "Paid", "Balance", "Status", "Last Payment Date", "Method"];
