@@ -85,7 +85,7 @@ let certs = [], logs = [], photos = {};
 let logo = "";
 
 /* ---- saving: each area tells the store which parts changed ---- */
-function save() { sibCache = null; Store.touch("school"); }
+function save() { sibCache = null; if (typeof syncRecordsFromTable === "function") syncRecordsFromTable(); Store.touch("school"); }
 function saveFin() { Store.touch("fin"); }
 function saveAtt() { Store.touch("att"); }
 function saveExam() { Store.touch("exam"); }
