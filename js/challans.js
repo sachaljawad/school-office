@@ -25,15 +25,19 @@ function targetRows() {
   });
 }
 
-function challanCopy(r, no, copyName) {
-  const S = state.settings, cur = esc(S.currency || "");
-  const lines = feeLines(r), total = rowTotal(r);
-  const credit = challanCredit(r, total);
+function challanCopy(r, no, copyName, rec) {
+  const S0 = state.settings, cur = esc(S0.currency || "");
+  /* a recorded challan of an earlier month is reprinted exactly as it was issued */
+  const S = rec ? { ...S0, feeMonth: rec.month, issueDate: rec.issueDate, dueDate: rec.dueDate, lateFine: rec.fineMode === "fixed" ? rec.fine : 0 } : S0;
+  if (rec) r = { name: rec.name, father: rec.father, rollNo: rec.rollNo, cls: rec.cls, section: rec.section };
+  const lines = rec ? (rec.items || []).map(([label, amount]) => ({ label, amount: num(amount) })) : feeLines(r), total = rec ? num(rec.total) : rowTotal(r);
+  const credit = rec ? Math.min(Math.max(0, total), rec.payments.filter(p => p.adj && num(p.amount) > 0).reduce((t, p) => t + num(p.amount), 0)) : challanCredit(r, total);
   const net = total - (credit > 0 ? credit : 0);
   const classSec = [r.cls, r.section].filter(hasVal).join(" - ");
   const bankLines = [["Bank", S.bankName], ["Branch", S.branch], ["A/C Title", S.accTitle], ["A/C No.", S.accNo]].filter(x => hasVal(x[1]));
   const n = lines.length + (credit > 0 ? 2 : 0);
   let h = '<div class="copy' + (n > 6 ? " dense" : "") + (n > 10 ? " xdense" : "") + '">';
+  if (rec) h += stampHtml(rec);
   if (copyName) h += '<div class="copy-tag">' + T(copyName) + "</div>";
   h += '<div class="sch">' + (logo ? '<img src="' + logo + '" alt="">' : "") + '<div class="t"><b>' + esc(S.schoolName) + "</b>" +
        (hasVal(S.address) ? "<span>" + esc(S.address) + "</span>" : "") + (hasVal(S.phone) ? "<span>" + esc(S.phone) + "</span>" : "") + "</div>" +
@@ -71,7 +75,59 @@ function challanCredit(r, total) {
   return Math.min(Math.max(0, total), amt);
 }
 
+/* ---------- earlier months: reprint recorded challans with a PAID / CARRIED FORWARD stamp ---------- */
+function recMonths() {
+  const m = new Map();
+  fin.records.forEach(r => { if (!m.has(r.month) || r.created > m.get(r.month)) m.set(r.month, r.created); });
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function renderMonthPick() {
+  const sel = $("#chMonth"), cur = sel.value, live = curMonthLabel();
+  sel.innerHTML = '<option value="">' + esc(live || "Current month") + " (new challans)</option>" +
+    recMonths().filter(m => m !== live).map(m => '<option value="' + esc(m) + '">' + esc(m) + " (issued)</option>").join("");
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
+}
+$("#chMonth").onchange = () => renderPreview();
+/* where a carried balance went: the student's next challan after it was carried */
+function carriedTo(rec) {
+  const nxt = fin.records.filter(n => n.skey === rec.skey && n !== rec && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0];
+  if (nxt) return nxt.month;
+  const live = curMonthLabel();             /* next month's challans not printed yet */
+  return live && live !== rec.month ? live : "";
+}
+function stampHtml(rec) {
+  const x = rc(rec), cur = state.settings.currency || "";
+  const lastPay = rec.payments.filter(p => !p.adj || num(p.amount) > 0).map(p => p.date).filter(Boolean).sort().pop();
+  if (x.st === "paid") return '<div class="stamp st-paid"><b>PAID</b><span>' + esc(cur + " " + fmt(x.paid)) + (lastPay ? " &middot; " + esc(fmtDate(lastPay)) : "") + "</span></div>";
+  if (x.st === "carried") { const to = carriedTo(rec);
+    return '<div class="stamp st-carried"><b>CARRIED FORWARD</b><span>' + (x.paid > 0 ? "Paid " + esc(fmt(x.paid)) + " &middot; " : "") + esc(cur + " " + fmt(x.bal)) + " to " + esc(to || "next challan") + "</span></div>"; }
+  return '<div class="stamp st-unpaid"><b>' + (x.paid > 0 ? "PARTLY PAID" : "UNPAID") + "</b><span>" + esc(cur + " " + fmt(Math.max(0, x.bal))) + " due</span></div>";
+}
+function pastRecords(month) {
+  const v = $("#scope").value || "all", byId = new Map(state.rows.map(r => [r.id, r]));
+  return fin.records.filter(rec => rec.month === month && (v === "all" || (v === "selected" ? selected.has(rec.studentId) : v.startsWith("class:") ? String(rec.cls).trim() === v.slice(6) : true)))
+    .sort((a, b) => String(a.challanNo).localeCompare(String(b.challanNo), undefined, { numeric: true }));
+}
+function renderPast(month) {
+  const recs = pastRecords(month);
+  const copies = String(state.settings.copies || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3); if (!copies.length) copies.push("");
+  const cnt = st => recs.filter(r => rc(r).st === st).length;
+  $("#stats").innerHTML = '<div class="stat"><b>' + recs.length + "</b><span>challans issued for " + esc(month) + "</span></div>" +
+    '<div class="stat"><b>' + cnt("paid") + "</b><span>stamped PAID</span></div>" +
+    '<div class="stat"><b>' + cnt("carried") + "</b><span>stamped CARRIED FORWARD</span></div>" +
+    '<div class="stat"><b>' + (recs.length - cnt("paid") - cnt("carried")) + "</b><span>still open</span></div>";
+  $("#printBtn").disabled = !recs.length; $("#recOnlyBtn").disabled = true; $("#recFin").disabled = true;
+  $("#pastNote").hidden = false; $("#pastNote").innerHTML = "Showing the challans <b>issued for " + esc(month) + "</b> exactly as recorded. Printing these does not create new challans.";
+  $("#pages").innerHTML = recs.length ? recs.map(rec => '<div class="page">' + copies.map(c => challanCopy(null, rec.challanNo, c, rec)).join('<div class="cut"></div>') + "</div>").join("")
+    : '<div class="card empty no-print" style="width:100%"><h3>No challans</h3>No challans were issued for ' + esc(month) + " in this selection.</div>";
+  fitCopies();
+}
+
 function renderPreview() {
+  renderMonthPick();
+  const pm = $("#chMonth").value;
+  if (pm) return renderPast(pm);
+  $("#recOnlyBtn").disabled = false; $("#recFin").disabled = false; $("#pastNote").hidden = true;
   const list = targetRows();
   const copies = String(state.settings.copies || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 3);
   if (!copies.length) copies.push("");
@@ -142,4 +198,4 @@ function recordAndTell() {
 }
 $("#recFin").onchange = e => { state.settings.recordOnPrint = e.target.checked; save(); };
 $("#recOnlyBtn").onclick = () => { if (!targetRows().length) return toast("There are no challans to record."); recordAndTell(); renderPreview(); };
-$("#printBtn").onclick = () => { if ($("#recFin").checked) recordAndTell(); renderPreview(); setTimeout(() => window.print(), 60); };
+$("#printBtn").onclick = () => { if ($("#recFin").checked && !$("#chMonth").value) recordAndTell(); renderPreview(); setTimeout(() => window.print(), 60); };

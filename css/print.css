@@ -1,7 +1,7 @@
 /* School Office - challans and printed documents */
 /* ---------- Challan (print) ---------- */
 .page{width:297mm;height:210mm;background:#fff;padding:7mm;display:flex;justify-content:center;align-items:stretch;overflow:hidden;color:#111;font-family:Arial,"Segoe UI",sans-serif}
-.copy{flex:1 1 0;max-width:92mm;border:1.3px solid #222;padding:3.5mm;display:flex;flex-direction:column;font-size:8.6pt;line-height:1.3}
+.copy{position:relative;flex:1 1 0;max-width:92mm;border:1.3px solid #222;padding:3.5mm;display:flex;flex-direction:column;font-size:8.6pt;line-height:1.3}
 .cut{width:0;border-left:1px dashed #888;margin:0 3.2mm;position:relative}
 .copy-tag{align-self:flex-end;background:#222;color:#fff;font-size:.87em;font-weight:700;letter-spacing:.6px;padding:1mm 2.4mm;border-radius:1mm;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .sch{display:flex;align-items:center;gap:2.5mm;margin:1.5mm 0 2mm;padding-bottom:2mm;border-bottom:1.3px solid #222}
@@ -123,3 +123,11 @@ table.fees tr.tot td{font-weight:700;font-size:1.09em;background:#f2f2f2;-webkit
 .doc table.dt td.c,.doc table.dt th.c{text-align:center}
 .doc .fail{color:#b42318;font-weight:700}
 .doc{padding:0 1px}
+
+/* stamps on challans of earlier months */
+.stamp{position:absolute;top:63%;left:50%;transform:translate(-50%,-50%) rotate(-16deg);border:2.2mm double;border-radius:2.5mm;padding:1.6mm 4mm;text-align:center;opacity:.82;pointer-events:none;z-index:2;background:rgba(255,255,255,.55);-webkit-print-color-adjust:exact;print-color-adjust:exact;white-space:nowrap}
+.stamp b{display:block;font-size:2.05em;letter-spacing:1.5px;line-height:1.1}
+.stamp span{display:block;font-size:.95em;font-weight:700;margin-top:.6mm}
+.stamp.st-paid{color:#0b7a2a;border-color:#0b7a2a}
+.stamp.st-carried{color:#b4231a;border-color:#b4231a}
+.stamp.st-unpaid{color:#8a5a00;border-color:#8a5a00}
