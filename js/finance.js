@@ -291,7 +291,7 @@ function addShortfallToLater(rec, laterId) {
   rec.carried = true; rec.carriedAt = later.created - 1;
   const it = later.items.find(i => key(i[0]) === "arrears");
   if (it) it[1] = num(it[1]) + amt; else later.items.push(["Arrears", amt]);
-  later.total = num(later.total) + amt;
+  later.total = num(later.total) + amt; later.corrected = true;
   /* keep the student's Arrears column in step if that is the month being worked on now */
   const st = state.rows.find(r => skey(r) === rec.skey), col = state.feeCols.find(c => key(c.name) === "arrears");
   if (st && col && later.month === curMonthLabel()) { setFee(st, col.id, String(num(st.fees[col.id]) + amt)); save(); }
@@ -353,7 +353,7 @@ function addArrears(rec, amt) {        /* add (or take off, if negative) an amou
   if (!it) { if (amt <= 0) return; it = ["Arrears", 0]; rec.items.push(it); }
   it[1] = Math.round((num(it[1]) + amt) * 100) / 100;
   if (it[1] <= 0) rec.items = rec.items.filter(i => i !== it);
-  rec.total = rec.items.reduce((t, i) => t + num(i[1]), 0);
+  rec.total = rec.items.reduce((t, i) => t + num(i[1]), 0); rec.corrected = true;
 }
 function addArrearsColumn(rec, amt) {   /* same for the student's Arrears column used for the next challans */
   const st = studentOf(rec), col = state.feeCols.find(c => key(c.name) === "arrears"); if (!st || !col || !amt) return;
@@ -374,7 +374,7 @@ function saveFeeEdit(rec) {
   new Set([...old.keys(), ...nw.keys()]).forEach(l => { const a = old.get(l), b = nw.get(l);
     if (a === undefined) diff.push(l + " added " + fmt(b)); else if (b === undefined) diff.push(l + " removed (" + fmt(a) + ")"); else if (a !== b) diff.push(l + " " + fmt(a) + " \u2192 " + fmt(b)); });
   logAct("Challan fees corrected", rec.name + ", " + rec.month + " (challan " + rec.challanNo + "): " + diff.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(total) + (why ? ". Reason: " + why : ""));
-  rec.items = items; rec.total = total; rec.feesCorrected = { at: new Date().toISOString(), by: currentUser(), from: oldItems, why };
+  rec.items = items; rec.total = total; rec.corrected = true; rec.feesCorrected = { at: new Date().toISOString(), by: currentUser(), from: oldItems, why };
   /* this challan's unpaid balance was already carried into a later challan's Arrears: keep that in step */
   if (rec.carried) {
     const delta = Math.max(0, rc(rec).bal) - Math.max(0, oldBal), tgt = carryTarget(rec);
@@ -401,7 +401,7 @@ function applyFeeChangeLater(rec, laterId) {
   const later = fin.records.find(r => r.id === laterId); if (!later || !lastFeeEdit) return;
   const snap = finSnap(rec.skey), oldTotal = num(later.total), d = [];
   lastFeeEdit.changes.forEach(([l, a, b]) => { const it = later.items.find(i => key(i[0]) === key(l) && num(i[1]) === a); if (it) { it[1] = b; d.push(l + " " + fmt(a) + " \u2192 " + fmt(b)); } });
-  later.total = later.items.reduce((t, i) => t + num(i[1]), 0);
+  later.total = later.items.reduce((t, i) => t + num(i[1]), 0); later.corrected = true;
   logAct("Challan fees corrected", later.name + ", " + later.month + " (challan " + later.challanNo + "): " + d.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(later.total) + ". Same correction as " + rec.month);
   rebalanceAdvances(rec.skey);
   const prev = (histEffects || []).filter(e => e.self);
