@@ -80,7 +80,7 @@ function challanCredit(r, total) {
 /* ---------- earlier months: reprint recorded challans with a PAID / CARRIED FORWARD stamp ---------- */
 function recMonths() {
   const m = new Map();
-  fin.records.forEach(r => { if (!m.has(r.month) || r.created > m.get(r.month)) m.set(r.month, r.created); });
+  fin.records.forEach(r => { if (isAdv(r)) return; if (!m.has(r.month) || r.created > m.get(r.month)) m.set(r.month, r.created); });
   return [...m.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
 }
 function renderMonthPick() {
@@ -92,7 +92,7 @@ function renderMonthPick() {
 $("#chMonth").onchange = () => renderPreview();
 /* where a carried balance went: the student's next challan after it was carried */
 function carriedTo(rec) {
-  const nxt = fin.records.filter(n => n.skey === rec.skey && n !== rec && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0];
+  const nxt = fin.records.filter(n => n.skey === rec.skey && n !== rec && !isAdv(n) && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0];
   if (nxt) return nxt.month;
   const live = curMonthLabel();             /* next month's challans not printed yet */
   return live && live !== rec.month ? live : "";

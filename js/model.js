@@ -221,6 +221,7 @@ function foldConcession(lines, d) {
    ================================================================ */
 const skey = r => hasVal(r.rollNo) ? "r:" + key(r.rollNo) + "|" + key(r.name) : "n:" + key(r.name) + "|" + key(r.father);
 const money = n => (state.settings.currency || "") + " " + fmt(n);
+const isAdv = r => r.kind === "advance";   // an advance received with no challan (not a challan itself)
 const realPay = p => !p.adj;   // advance adjustments are book entries, not cash
 function rc(rec) {
   const paid = rec.payments.reduce((s, p) => s + num(p.amount), 0);

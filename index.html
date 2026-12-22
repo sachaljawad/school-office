@@ -489,6 +489,7 @@
           <input type="search" id="fcSearch" placeholder="Search name, roll, challan...">
           <span class="grow"></span>
           <button class="btn primary" id="fcFind">Receive payment</button>
+          <button class="btn" id="fcAdv" title="Record fees paid in advance, before the challan is issued">Receive advance</button>
           <button class="btn" id="fcBulkPaid">Mark selected as paid</button>
           <button class="btn wa-btn" id="fcWa">WhatsApp reminders</button>
           <button class="btn" id="fcCarry" title="Add each student's unpaid fees to Arrears and move the challans to next month">Start next month</button>
@@ -994,7 +995,40 @@
     <p>Type a name, roll number or challan number.</p>
     <div class="field"><input type="search" id="qpSearch" placeholder="Search..." autocomplete="off"></div>
     <div id="qpList" class="scroll-box" style="max-height:50vh"></div>
+    <p class="muted" style="margin:8px 0 0">Parent paying ahead with nothing due? <a href="#" id="qpAdv">Receive an advance</a></p>
     <div class="dlg-actions"><button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button></div>
+  </div>
+</dialog>
+
+<!-- Receive advance dialog -->
+<dialog id="faDlg">
+  <div class="dlg">
+    <h3>Receive advance fee</h3>
+    <div id="faPickWrap">
+      <p>Type the student's name, father's name, class or roll number.</p>
+      <div class="field"><input type="search" id="faSearch" placeholder="Search..." autocomplete="off"></div>
+      <div id="faList" class="scroll-box" style="max-height:45vh"></div>
+      <div class="dlg-actions"><button class="btn" type="button" onclick="this.closest('dialog').close()">Close</button></div>
+    </div>
+    <form id="faForm" autocomplete="off" hidden>
+      <p id="faWho"></p>
+      <div class="sal-sum" id="faSum"></div>
+      <div class="undo-warn" id="faDues" hidden></div>
+      <div class="field"><label>Amount received</label><input id="faAmt" inputmode="decimal" required><div id="faMonths" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div></div>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:10px">
+        <div class="field"><label>Date</label><input type="date" id="faDate" required></div>
+        <div class="field"><label>Method</label><select id="faMethod"><option>Cash</option><option>Bank deposit</option><option>Online transfer</option><option>Cheque</option></select></div>
+        <div class="field"><label>For months (optional)</label><input id="faNote" placeholder="e.g. February - March 2027"></div>
+        <div class="field"><label>Receipt / Ref no.</label><input id="faRef"></div>
+      </div>
+      <p class="hint" style="margin-top:10px">The advance is taken off this student's next challans automatically when they are printed, and shows as "Less: Advance already paid".</p>
+      <div class="dlg-actions" style="margin-top:12px;flex-wrap:wrap">
+        <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+        <button class="btn" type="submit" value="wa">Save &amp; WhatsApp</button>
+        <button class="btn" type="submit" value="print">Save &amp; print receipt</button>
+        <button class="btn primary" type="submit" value="save">Save advance</button>
+      </div>
+    </form>
   </div>
 </dialog>
 

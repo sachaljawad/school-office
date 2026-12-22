@@ -173,13 +173,15 @@ $("#fcBulkPaid").onclick = () => {
 let histRec = null;
 function openHist(rec) {
   if (histRec !== rec) { histEffects = null; feeEdit = false; }
-  histRec = rec; $("#histInfo").innerHTML = "<b>" + esc(rec.name) + "</b> &middot; Challan " + esc(rec.challanNo) + " &middot; " + esc(rec.month) + " &middot; due " + esc(fmtDate(rec.dueDate));
+  histRec = rec; $("#histInfo").innerHTML = isAdv(rec) ? "<b>" + esc(rec.name) + "</b> &middot; Advance received " + esc(fmtDate(rec.issueDate)) + (rec.note ? " &middot; for " + esc(rec.note) : "")
+    : "<b>" + esc(rec.name) + "</b> &middot; Challan " + esc(rec.challanNo) + " &middot; " + esc(rec.month) + " &middot; due " + esc(fmtDate(rec.dueDate));
   renderHist(); if (!$("#histDlg").open) $("#histDlg").showModal();
 }
 let feeEdit = false;
 function renderHist() {
   const rec = histRec, x = rc(rec);
   if (feeEdit) { $("#histBody").innerHTML = feeEditHtml(rec); return; }
+  if (isAdv(rec)) { $("#histBody").innerHTML = advHistHtml(rec); return; }
   let h = '<div style="display:flex;justify-content:flex-end;margin:-4px 0 4px"><a href="#" data-h="editfees" title="Correct the fee amounts on this challan">Edit fees</a></div>' +
     '<table class="list"><tbody>' + rec.items.map(it => "<tr><td>" + esc(it[0]) + '</td><td class="r">' + fmt(it[1]) + "</td></tr>").join("");
   if (num(rec.fineCharged)) h += '<tr><td>Late fine <a href="#" data-h="unfine" class="muted">(remove)</a></td><td class="r">' + fmt(rec.fineCharged) + "</td></tr>";
@@ -305,7 +307,8 @@ function syncCarried(k, snap) {
 /* Arrears on a later challan that don't match the balances carried into it (e.g. changed before this fix) */
 function arrearsCheck(rec) {
   /* look at the challan this one was carried into, this one itself, and the student's next challan */
-  const next = recsOf(rec.skey).find(x => x.created > rec.created);
+  if (isAdv(rec)) return null;
+  const next = recsOf(rec.skey).find(x => x.created > rec.created && !isAdv(x));
   for (const t of [rec.carried ? carryTarget(rec) : null, rec, next]) { const c = t && arrearsCheckOn(t); if (c) return c; }
   return null;
 }
@@ -315,7 +318,7 @@ function arrearsCheckOn(tgt) {
   const actual = num((tgt.items.find(i => key(i[0]) === "arrears") || [0, 0])[1]);
   if (!from.length) {
     /* arrears on this challan, but the earlier balance is no longer marked as carried here */
-    const open = recsOf(tgt.skey).filter(x => x.created < tgt.created && !x.carried && rc(x).bal > 0);
+    const open = recsOf(tgt.skey).filter(x => x.created < tgt.created && !x.carried && !isAdv(x) && rc(x).bal > 0);
     const openSum = Math.round(open.reduce((t, x) => t + rc(x).bal, 0) * 100) / 100;
     return actual > 0 && open.length ? { tgt, expected: 0, actual, open, openSum } : null;
   }
@@ -335,7 +338,7 @@ function effectsHtml(rec) {
     h.push("<li><b>" + esc(r.month) + "</b> (challan " + esc(r.challanNo) + "): " + (e.advFrom !== e.advTo ? "advance taken off changed from " + fmt(e.advFrom) + " to " + fmt(e.advTo) + ". " : "") +
       "Balance now <b>" + money(Math.max(0, e.balTo)) + "</b>" + (e.balTo < 0 ? " (advance " + fmt(-e.balTo) + ")" : "") + '. <a href="#" data-h="reprint" data-rid="' + r.id + '">Print revised ' + esc(r.month) + " challan</a></li>"); });
   /* this challan now has money owing, but a later challan has already been issued */
-  const x = rc(rec), later = recsOf(rec.skey).filter(r => r.created > rec.created).pop();
+  const x = rc(rec), later = recsOf(rec.skey).filter(r => r.created > rec.created && !isAdv(r)).pop();
   if (x.bal > 0 && !rec.carried && later && !arrearsCheck(rec))
     h.push("<li>" + esc(rec.month) + " now has <b>" + money(x.bal) + "</b> unpaid. " + '<a href="#" data-h="toarrears" data-rid="' + later.id + '">Add it to the ' + esc(later.month) + " challan as arrears</a>, or leave it here to collect separately.</li>");
   return h.length ? '<div class="fix-note"><b>Effect on other challans</b><ul>' + h.join("") + "</ul></div>" : "";
@@ -445,7 +448,7 @@ function feeEditTotal() { const t = $("#feTotal"); if (t) t.textContent = "Total
 $("#histBody").addEventListener("input", e => { if (e.target.classList.contains("fe-a")) feeEditTotal(); });
 /* the record whose Arrears line holds this challan's carried balance (or null if not printed yet) */
 function carryTarget(rec) {
-  return fin.records.filter(n => n.skey === rec.skey && n !== rec && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0] || null;
+  return fin.records.filter(n => n.skey === rec.skey && n !== rec && !isAdv(n) && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0] || null;
 }
 function addArrears(rec, amt) {        /* add (or take off, if negative) an amount on a challan's Arrears line */
   let it = rec.items.find(i => key(i[0]) === "arrears");
@@ -528,9 +531,10 @@ function addMonthIso(iso) {
 function duesForCarry() {
   const dues = new Map(), has = new Set(), add = (k, v) => dues.set(k, (dues.get(k) || 0) + v);
   fin.records.forEach(r => {
+    if (isAdv(r)) return;
     has.add(r.skey); const x = rc(r);
     if (x.out > 0) add(r.skey, x.out);
-    else if (x.st === "carried" && x.bal > 0 && !fin.records.some(n => n.skey === r.skey && n !== r && n.created > (r.carriedAt || 0))) add(r.skey, x.bal);
+    else if (x.st === "carried" && x.bal > 0 && !fin.records.some(n => n.skey === r.skey && n !== r && !isAdv(n) && n.created > (r.carriedAt || 0))) add(r.skey, x.bal);
   });
   return { dues, has };
 }
@@ -712,7 +716,7 @@ function renderOverview() {
   fin.records.forEach(r => { const o = rc(r).out; if (o > 0) { const d = dues.get(r.skey) || { r, amt: 0, n: 0 }; d.amt += o; d.n++; d.r = r.created > d.r.created ? r : d.r; dues.set(r.skey, d); } });
   const outTotal = [...dues.values()].reduce((s, d) => s + d.amt, 0);
   // carried balances whose next challan has not been recorded yet are still money owed
-  const pending = fin.records.filter(r => rc(r).st === "carried" && !fin.records.some(n => n.skey === r.skey && n.created > (r.carriedAt || 0)))
+  const pending = fin.records.filter(r => rc(r).st === "carried" && !fin.records.some(n => n.skey === r.skey && !isAdv(n) && n.created > (r.carriedAt || 0)))
     .reduce((s, r) => s + rc(r).bal, 0);
   $("#kpis").innerHTML =
     '<div class="kpi"><span>Fees collected</span><b>' + money(coll) + "</b><small>" + pays.filter(x => inPeriod(x.date, p)).length + " payments received</small></div>" +
@@ -784,6 +788,7 @@ function addPayment(rec, p) {
   rec.payments.push(pay); return pay;
 }
 function receiptHTML(rec, p, copy) {
+  if (isAdv(rec)) return advReceiptHTML(rec, p, copy);
   const idx = rec.payments.indexOf(p), x = rc(rec);
   const before = rec.payments.slice(0, idx).reduce((s, q) => s + num(q.amount), 0);
   const after = x.due - before - num(p.amount);
@@ -808,7 +813,8 @@ function waReceipt(rec, p) {
   if (!p.rno) { p.rno = nextReceiptNo(); saveFin(); }
   return waOpen(phoneFor(rec), fillTpl(state.settings.waReceipt, {
     father: rec.father, name: rec.name, class: [rec.cls, rec.section].filter(hasVal).join("-"), paid: money(num(p.amount)), date: fmtDate(p.date),
-    receipt: p.rno, month: rec.month, balance: after > 0 ? "Remaining balance: " + money(after) + "." : "The fee for " + rec.month + " is now fully paid.", school: state.settings.schoolName
+    receipt: p.rno, month: isAdv(rec) ? "advance" + (rec.note ? " (" + rec.note + ")" : "") : rec.month,
+    balance: isAdv(rec) ? "It will be adjusted in the coming challans. Total advance held: " + money(creditFor(rec.skey)) + "." : after > 0 ? "Remaining balance: " + money(after) + "." : "The fee for " + rec.month + " is now fully paid.", school: state.settings.schoolName
   }));
 }
 
@@ -1007,3 +1013,91 @@ $("#qpList").addEventListener("click", e => {
   $("#qpDlg").close(); openPay(rec);
 });
 $("#fcFind").onclick = openQuickPay;
+
+/* ================================================================
+   Advance payments: money received before a challan is issued
+   (kept as its own entry and taken off the student's next challans)
+   ================================================================ */
+const ADV_MONTH = "Advance payments";
+/* the student's usual monthly fee, without arrears */
+const monthlyFee = st => feeLines(st).filter(l => key(l.label) !== "arrears").reduce((t, l) => t + l.amount, 0);
+let advSt = null;
+function openAdvance(st) { askPin(() => { advSt = null; $("#faSearch").value = ""; advPick(st || null); $("#faDlg").showModal(); if (!st) $("#faSearch").focus(); }); }
+function renderAdvList() {
+  const q = $("#faSearch").value.trim().toLowerCase();
+  const list = activeRows().filter(r => hasVal(r.name) && (!q || [r.name, r.father, r.rollNo, r.cls].some(v => String(v).toLowerCase().includes(q)))).slice(0, 40);
+  $("#faList").innerHTML = list.length ? list.map(r => '<div class="qp-item" data-id="' + r.id + '"><div><b>' + esc(r.name) + '</b> <span class="muted">' + esc(r.father) + " &middot; Class " + esc(r.cls) +
+    (hasVal(r.rollNo) ? " &middot; Roll " + esc(r.rollNo) : "") + "</span></div><span class=\"muted\">" + money(monthlyFee(r)) + " / month</span></div>").join("")
+    : '<p class="muted" style="padding:10px">No student matches this search.</p>';
+}
+function advPick(st) {
+  advSt = st; $("#faPickWrap").hidden = !!st; $("#faForm").hidden = !st;
+  if (!st) return renderAdvList();
+  const k = skey(st), mf = monthlyFee(st), open = fin.records.filter(r => r.skey === k && !isAdv(r) && rc(r).out > 0), dues = open.reduce((t, r) => t + rc(r).out, 0);
+  $("#faWho").innerHTML = "<b>" + esc(st.name) + "</b> " + esc(st.father) + " &middot; Class " + esc([st.cls, st.section].filter(hasVal).join("-")) + ' &middot; <a href="#" id="faChange">change</a>';
+  $("#faSum").innerHTML = "<div><span>Monthly fee</span><b>" + money(mf) + "</b></div><div><span>Advance already held</span><b>" + money(creditFor(k)) + "</b></div>" +
+    (dues > 0 ? '<div><span>Still due on challans</span><b style="color:var(--danger)">' + money(dues) + "</b></div>" : "");
+  $("#faDues").hidden = !(dues > 0);
+  if (dues > 0) $("#faDues").innerHTML = esc(st.name) + " still owes <b>" + money(dues) + "</b> (" + esc(open.map(r => r.month).join(", ")) + "). An advance is only taken off challans issued after today, so collect the dues first: " +
+    '<a href="#" id="faPayDue">Receive on the ' + esc(open[0].month) + " challan</a> (anything extra is kept as advance).";
+  $("#faMonths").innerHTML = mf > 0 ? [1, 2, 3, 6].map(n => '<button class="btn sm" type="button" data-n="' + n + '">' + n + " month" + (n > 1 ? "s" : "") + " (" + fmt(n * mf) + ")</button>").join("") : "";
+  $("#faAmt").value = ""; $("#faDate").value = today(); $("#faRef").value = ""; $("#faNote").value = "";
+  setTimeout(() => $("#faAmt").focus(), 30);
+}
+/* "February 2027", "February–March 2027"... from the current fee month */
+function advMonthsLabel(n) {
+  const p = parseFeeMonth(curMonthLabel()); if (!p) return "";
+  const at = i => { const t = p.y * 12 + p.m - 1 + i; return { m: t % 12, y: Math.floor(t / 12) }; }, a = at(1), b = at(n);
+  return n === 1 ? MONTHS[a.m] + " " + a.y : MONTHS[a.m] + (a.y !== b.y ? " " + a.y : "") + " \u2013 " + MONTHS[b.m] + " " + b.y;
+}
+$("#faSearch").oninput = renderAdvList;
+$("#faList").addEventListener("click", e => { const it = e.target.closest(".qp-item"); if (it) advPick(rowById(it.dataset.id)); });
+$("#faDlg").addEventListener("click", e => {
+  if (e.target.id === "faChange") { e.preventDefault(); advPick(null); $("#faSearch").focus(); }
+  else if (e.target.id === "faPayDue") { e.preventDefault(); const rec = fin.records.filter(r => r.skey === skey(advSt) && !isAdv(r) && rc(r).out > 0).sort((a, b) => a.created - b.created)[0]; $("#faDlg").close(); if (rec) openPay(rec); }
+  else if (e.target.closest("#faMonths [data-n]")) { const n = +e.target.closest("[data-n]").dataset.n; $("#faAmt").value = String(n * monthlyFee(advSt)); $("#faNote").value = advMonthsLabel(n); }
+});
+$("#faForm").addEventListener("submit", e => {
+  e.preventDefault(); if (!advSt) return;
+  const st = advSt, amt = num($("#faAmt").value);
+  if (amt <= 0) { $("#faAmt").focus(); return toast("Enter the amount received."); }
+  const note = $("#faNote").value.trim();
+  const rec = { id: uid(), kind: "advance", month: ADV_MONTH, skey: skey(st), studentId: st.id, created: Date.now(), challanNo: "-",
+    rollNo: st.rollNo, name: st.name, father: st.father, cls: st.cls, section: st.section, phone: st.phone || "",
+    items: [], total: 0, issueDate: $("#faDate").value || today(), dueDate: "", fine: 0, fineMode: "", fineCap: 0, fineCharged: 0, carried: false, note, payments: [] };
+  fin.records.push(rec);
+  const pay = addPayment(rec, { date: rec.issueDate, amount: amt, method: $("#faMethod").value, ref: $("#faRef").value.trim() });
+  pay.heldAfter = creditFor(rec.skey);     /* shown on the receipt, even when reprinted later */
+  logAct("Advance received", money(amt) + " from " + st.name + (note ? " for " + note : "") + " (receipt " + pay.rno + ", " + pay.method + ")");
+  $("#faDlg").close(); saveFin(); renderFinance(); if (curTab === "home") renderHome();
+  toast("Advance of " + money(amt) + " saved for " + st.name + ". It will be taken off the next challan(s).");
+  const act = e.submitter && e.submitter.value;
+  if (act === "print") printReceipt(rec, pay); else if (act === "wa") waReceipt(rec, pay);
+});
+$("#fcAdv").onclick = () => openAdvance();
+$("#qpAdv").onclick = e => { e.preventDefault(); $("#qpDlg").close(); openAdvance(); };
+
+function advHistHtml(rec) {
+  const k = rec.skey, used = -rec.payments.filter(p => p.adj).reduce((t, p) => t + num(p.amount), 0), cash = rec.payments.filter(p => !p.adj).reduce((t, p) => t + num(p.amount), 0);
+  let h = '<table class="list"><tbody><tr><td>Advance received</td><td class="r"><b>' + fmt(cash) + "</b></td></tr>" +
+    rec.payments.filter(p => p.adj).map(p => "<tr><td>" + esc(p.method) + ' <span class="muted">' + esc(fmtDate(p.date)) + '</span></td><td class="r">' + fmt(num(p.amount)) + "</td></tr>").join("") +
+    '<tr><td><b>Advance not used yet</b></td><td class="r"><b>' + fmt(Math.max(0, cash - used)) + "</b></td></tr></tbody></table>";
+  h += '<h4 style="margin:14px 0 6px">Payment</h4><table class="list"><thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th class="r">Amount</th><th></th></tr></thead><tbody>' +
+    rec.payments.filter(p => !p.adj).map(p => "<tr><td>" + esc(p.rno || "-") + "</td><td>" + esc(fmtDate(p.date)) + "</td><td>" + esc(p.method) + (hasVal(p.ref) ? '<div class="muted">' + esc(p.ref) + "</div>" : "") + '</td><td class="r">' + fmt(num(p.amount)) +
+      '</td><td class="acts"><button class="btn sm" data-h="rcpt" data-pid="' + p.id + '">Receipt</button>' + (waNumber(phoneFor(rec)) ? '<button class="btn sm wa-btn" data-h="warc" data-pid="' + p.id + '">WhatsApp</button>' : "") +
+      '<button class="btn sm" data-h="editpay" data-pid="' + p.id + '">Correct</button><button class="x-btn" data-h="delpay" data-pid="' + p.id + '" title="Delete this payment">&times;</button></td></tr>').join("") + "</tbody></table>";
+  h += '<p style="margin:10px 0 0">Total advance held by ' + esc(rec.name) + ": <b>" + money(creditFor(k)) + '</b> &nbsp; <a href="#" data-h="stmt">Full account statement</a></p>';
+  h += '<p class="muted" style="margin:6px 0 0;font-size:12px">It is taken off the next challans automatically when they are printed.</p>';
+  return h + effectsHtml(rec);
+}
+function advReceiptHTML(rec, p, copy) {
+  return '<div class="half"><div style="text-align:right"><span class="copylbl">' + T(copy) + "</span></div>" + docHead(T("ADVANCE FEE RECEIPT"), T("Receipt No.") + " <b>" + esc(p.rno) + "</b>") +
+    '<div class="kvd"><div><i>' + T("Date") + "</i><b>" + esc(fmtDate(p.date)) + "</b></div><div><i>" + T("Advance for") + "</i><b>" + esc(rec.note || "Coming months") + "</b></div>" +
+    "<div><i>" + T("Student") + "</i><b>" + esc(rec.name) + "</b></div><div><i>" + T("Father") + "</i><b>" + esc(rec.father) + "</b></div>" +
+    "<div><i>" + T("Class / Section") + "</i><b>" + esc([rec.cls, rec.section].filter(hasVal).join(" - ")) + "</b></div><div><i>" + T("Roll / GR No.") + "</i><b>" + esc(rec.rollNo) + "</b></div>" +
+    "<div><i>" + T("Paid by") + "</i><b>" + esc(p.method) + (hasVal(p.ref) ? " (" + esc(p.ref) + ")" : "") + "</b></div><div><i>" + T("Total advance held") + "</i><b>" + money(p.heldAfter != null ? p.heldAfter : creditFor(rec.skey)) + "</b></div></div>" +
+    '<div class="bigamt"><span>' + T("Advance received") + "</span><b>" + money(num(p.amount)) + "</b></div>" +
+    '<div class="muted" style="margin-bottom:6px">' + T("In words") + ": " + esc(state.settings.currency) + " " + inWords(num(p.amount)) + " Only</div>" +
+    '<p class="muted">This amount will be adjusted against the fee challans issued after this date.</p>' +
+    '<div class="sig"><div>' + T("Parent / Depositor") + "</div><div>" + T("Received by (Accounts)") + "</div></div></div>";
+}
