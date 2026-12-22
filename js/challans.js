@@ -38,7 +38,7 @@ function challanCopy(r, no, copyName, rec, opt) {
   const bankLines = [["Bank", S.bankName], ["Branch", S.branch], ["A/C Title", S.accTitle], ["A/C No.", S.accNo]].filter(x => hasVal(x[1]));
   const n = lines.length + (credit > 0 ? 2 : 0);
   let h = '<div class="copy' + (n > 6 ? " dense" : "") + (n > 10 ? " xdense" : "") + '">';
-  if (rec && !opt.revised) h += stampHtml(rec);
+  if (rec && !opt.revised && !opt.live) h += stampHtml(rec);
   if (copyName) h += '<div class="copy-tag">' + T(copyName) + "</div>";
   h += '<div class="sch">' + (logo ? '<img src="' + logo + '" alt="">' : "") + '<div class="t"><b>' + esc(S.schoolName) + "</b>" +
        (hasVal(S.address) ? "<span>" + esc(S.address) + "</span>" : "") + (hasVal(S.phone) ? "<span>" + esc(S.phone) + "</span>" : "") + "</div>" +
@@ -133,7 +133,9 @@ function renderPreview() {
   const list = targetRows();
   const copies = String(state.settings.copies || "").split(",").map(s => s.trim()).filter(Boolean).slice(0, 3);
   if (!copies.length) copies.push("");
-  const total = list.reduce((s, x) => s + rowTotal(x.r), 0);
+  /* challans of this month that were corrected in Finance are shown exactly as corrected */
+  const fixed = new Map(); list.forEach(({ r }) => { const rec = correctedRec(r); if (rec) fixed.set(r.id, rec); });
+  const total = list.reduce((s, x) => s + (fixed.has(x.r.id) ? num(fixed.get(x.r.id).total) : rowTotal(x.r)), 0);
   $("#stats").innerHTML =
     '<div class="stat"><b>' + list.length + "</b><span>challans</span></div>" +
     '<div class="stat"><b>' + list.length + "</b><span>A4 pages (" + copies.length + " cop" + (copies.length > 1 ? "ies" : "y") + " each)</span></div>" +
@@ -141,8 +143,16 @@ function renderPreview() {
     '<div class="stat"><b>' + esc(fmtDate(state.settings.dueDate)) + "</b><span>due date</span></div>";
   $("#printBtn").disabled = !list.length;
   if (!list.length) { $("#pages").innerHTML = '<div class="card empty no-print" style="width:100%"><h3>Nothing to print yet</h3>Add students first.</div>'; return; }
-  $("#pages").innerHTML = list.map(({ r }) => '<div class="page">' + copies.map(c => challanCopy(r, challanNoOf(r), c)).join('<div class="cut"></div>') + "</div>").join("");
+  if (fixed.size) { $("#pastNote").hidden = false; $("#pastNote").innerHTML = "<b>" + fixed.size + " challan" + (fixed.size === 1 ? " was" : "s were") + " corrected in Finance</b> and " + (fixed.size === 1 ? "is" : "are") + " shown with the corrected amounts: " +
+    esc([...fixed.values()].map(x => x.name).join(", ")) + ". To change " + (fixed.size === 1 ? "it" : "them") + " again, use Edit fees in Finance &gt; Fee Collection."; }
+  $("#pages").innerHTML = list.map(({ r }) => { const rec = fixed.get(r.id);
+    return '<div class="page">' + copies.map(c => rec ? challanCopy(null, rec.challanNo, c, rec, { live: true }) : challanCopy(r, challanNoOf(r), c)).join('<div class="cut"></div>') + "</div>"; }).join("");
   fitCopies();
+}
+/* this month's recorded challan for a student, if its fees were corrected in Finance */
+function correctedRec(r) {
+  const rec = fin.records.find(x => x.month === curMonthLabel() && x.skey === skey(r));
+  return rec && rec.corrected ? rec : null;
 }
 /* Shrink the text of any challan whose content would not fit on the page */
 function fitCopies() {
@@ -167,7 +177,10 @@ function recordChallans(list) {
       fine: num(S.lateFine), fineMode: S.fineMode, fineCap: num(S.fineCap)
     };
     let rec = fin.records.find(x => x.month === month && x.skey === k);
-    if (rec) { Object.assign(rec, data); updated++; }
+    if (rec && rec.corrected) {     /* corrected in Finance: keep its corrected amounts */
+      const { items, total, ...rest } = data; Object.assign(rec, rest); updated++;
+    }
+    else if (rec) { Object.assign(rec, data); updated++; }
     else {
       const credit = creditFor(k);
       rec = { id: uid(), month, skey: k, created: Date.now(), fineCharged: 0, carried: false, payments: [], ...data };
