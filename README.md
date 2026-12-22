@@ -44,7 +44,7 @@ Data is protected by the staff login, the `members` list and Supabase row-level 
 - Replacing the online data with one computer's data needs a typed confirmation.
 - `supabase-setup.sql` (STEP 4) keeps the previous version of every changed record in `docs_history`, so mistakes can be recovered from the Supabase dashboard.
 - After the first sign-in the app works fully offline; changes upload automatically when the internet returns.
-- Undo points are kept on the computer where the change was made. An undo is refused if any of the affected records were changed on another computer afterwards, so nothing is overwritten silently.
+- Undo points are saved online with the rest of the data, so a change made on one computer can be undone from any other computer signed in to the same account. The app downloads the latest changes before undoing and uploads the undo straight away.
 
 ## Local development with sync
 Copy `config.example.js` to `config.js`, fill in the two values, and open `index.html`. `config.js` is git-ignored.

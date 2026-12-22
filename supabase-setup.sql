@@ -86,8 +86,8 @@ revoke all on public.docs_history from anon, authenticated;
 create or replace function public.docs_keep_history() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  -- photos and the activity log are large and not worth keeping old copies of
-  if old.kind not in ('photo', 'log') then
+  -- photos, the activity log and undo points are large and not worth keeping old copies of
+  if old.kind not in ('photo', 'log', 'undo') then
     if tg_op = 'DELETE' or old.data is distinct from new.data or old.deleted is distinct from new.deleted then
       insert into public.docs_history (kind, id, data, deleted, rev, updated_at, updated_by, replaced_by)
       values (old.kind, old.id, old.data, old.deleted, old.rev, old.updated_at, old.updated_by,

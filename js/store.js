@@ -76,7 +76,8 @@ const Store = (() => {
     marks: objKind(() => exm.marks),
     cert: arrKind(() => certs, v => certs = v, (a, b) => (a.created || 0) - (b.created || 0)),
     photo: objKind(() => photos),
-    log: arrKind(() => logs, v => logs = v, (a, b) => String(a.ts).localeCompare(String(b.ts)))
+    log: arrKind(() => logs, v => logs = v, (a, b) => String(a.ts).localeCompare(String(b.ts))),
+    undo: objKind(() => undoPts)
   };
   const GROUPS = {
     school: ["settings", "cfg", "student", "plan"], fin: ["feerec", "expense", "staff", "advance", "payroll", "cfg"],
@@ -108,62 +109,104 @@ const Store = (() => {
   let ver = 0, pending = new Set(), timer = null, listeners = [], frozen = false;
   Object.keys(KINDS).forEach(k => last[k] = new Map());
 
-  /* ---------- undo journal (kept on this computer only) ----------
-     Every save records how each changed record looked BEFORE the change.
-     Change-log entries made since the previous save are attached ("tags"),
-     so the app can later roll everything back to just before any entry. */
-  const NO_UNDO = new Set(["log", "photo"]);           /* the log itself and photos are never rolled back */
+  /* ---------- undo journal (shared by every computer through online sync) ----------
+     Every save records how each changed record looked BEFORE the change ("undo points").
+     Undo points are documents of kind "undo", so they are uploaded and downloaded like any
+     other data: a change made on one computer can be undone from any other.
+     Change-log entries made with a save are attached to it ("tags"); undoing back to an entry
+     rolls back every change made from that moment on, whichever computer made it. */
+  const NO_UNDO = new Set(["log", "photo", "undo"]);   /* the log, photos and the journal itself are never rolled back */
   const KEEP_ON_UNDO = ["pinHash", "undoPwHash"];      /* passwords stay as they are now */
-  const J_MAX = 600, J_MAX_CHARS = 2e6;
-  let journal = [], jSeq = 0, tags = [], journalOff = false, jTimer = null;
+  const J_MAX = 400, J_MAX_CHARS = 3e6, MERGE_MS = 120000;
+  let undoPts = {}, tags = [], journalOff = false, lastOwn = "", devId = "";
+  const undoDirty = new Set();
   const h32 = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ":" + str.length; };
   const GONE = "\u2205";
+  const jList = () => Object.entries(undoPts).map(([id, j]) => ({ id, ...j })).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
+  const jChars = j => (j.ch || []).reduce((u, c) => u + (c.b ? c.b.length : 0), 0);
+  function jSet(id, j) { if (j) undoPts[id] = j; else delete undoPts[id]; undoDirty.add(id); }
   function journalAdd(changes) {
     if (journalOff) { tags = []; return; }
     if (!changes.length && !tags.length) return;
-    journal.push({ seq: ++jSeq, ts: Date.now(), tags, ch: changes }); tags = [];
-    let chars = journal.reduce((t, j) => t + j.ch.reduce((u, c) => u + (c.b ? c.b.length : 0), 0), 0);
-    while (journal.length > J_MAX || (chars > J_MAX_CHARS && journal.length > 1)) { const j = journal.shift(); chars -= j.ch.reduce((u, c) => u + (c.b ? c.b.length : 0), 0); }
-    clearTimeout(jTimer); jTimer = setTimeout(() => setMeta("journal", { seq: jSeq, list: journal }).catch(() => {}), 200);
+    const now = Date.now(), list = jList(), newest = list[list.length - 1], own = lastOwn && undoPts[lastOwn];
+    /* edits with no change-log entry (typing in a box...) join the previous untagged undo point
+       of this computer if it is the newest one and was used in the last 2 minutes */
+    if (!tags.length && own && !own.tags.length && newest && newest.id === lastOwn && now - (own.te || own.ts) < MERGE_MS) {
+      changes.forEach(c => { const x = own.ch.find(y => y.k === c.k && y.i === c.i); if (x) { x.h = c.h; x.t2 = now; } else own.ch.push({ ...c, t: now, t2: now }); });
+      own.te = now; jSet(lastOwn, own);
+    } else {
+      const id = devId + "-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+      jSet(id, { ts: now, te: now, dev: devId, tags, ch: changes.map(c => ({ ...c, t: now, t2: now })) }); lastOwn = id;
+    }
+    tags = [];
+    /* keep the journal to a sensible size (oldest undo points go first) */
+    const all = jList(); let chars = all.reduce((t, j) => t + jChars(j), 0);
+    while (all.length > J_MAX || (chars > J_MAX_CHARS && all.length > 1)) { const j = all.shift(); chars -= jChars(j); jSet(j.id, null); }
   }
-  function journalReset() { journal = []; tags = []; clearTimeout(jTimer); return setMeta("journal", { seq: jSeq, list: [] }).catch(() => {}); }
+  function journalReset() { Object.keys(undoPts).forEach(id => jSet(id, null)); tags = []; lastOwn = ""; }
   /* called by logAct: the next save belongs to this change-log entry */
   function tag(logId) { tags.push(logId); }
-  const canUndo = logId => journal.some(j => j.tags.includes(logId));
+  const findPoint = logId => jList().find(j => (j.tags || []).includes(logId));
+  const canUndo = logId => !!findPoint(logId);
   /* everything that would be rolled back if we undo back to (and including) logId */
   function undoPlan(logId) {
-    const i = journal.findIndex(j => j.tags.includes(logId)); if (i < 0) return null;
-    const slice = journal.slice(i), docs = new Map();
-    slice.forEach(j => j.ch.forEach(c => { const k = c.k + "/" + c.i; if (!docs.has(k)) docs.set(k, { kind: c.k, id: c.i, b: c.b }); docs.get(k).h = c.h; }));
-    /* a record changed since then without going through this computer's journal (e.g. synced from
-       another computer) would be overwritten: report it instead of silently losing that change */
-    const conflicts = [...docs.values()].filter(d => h32(last[d.kind].has(d.id) ? last[d.kind].get(d.id) : GONE) !== d.h);
-    return { index: i, tags: slice.flatMap(j => j.tags), docs: [...docs.values()], conflicts };
+    const target = findPoint(logId); if (!target) return null;
+    const T = target.ts, recs = [], tagSet = [], touched = new Map();
+    jList().forEach(j => {
+      const whole = j.ts > T || j.id === target.id || (j.ts === T && j.id > target.id);
+      if (whole) (j.tags || []).forEach(t => tagSet.push(t));
+      (j.ch || []).forEach((c, n) => {
+        if (!whole && (c.t2 || c.t || j.ts) < T) return;        /* change made before the target */
+        recs.push({ ...c, t: c.t || j.ts, t2: c.t2 || c.t || j.ts });
+        if (!whole) { if (!touched.has(j.id)) touched.set(j.id, []); touched.get(j.id).push(n); }
+        else if (!touched.has(j.id)) touched.set(j.id, "all");
+      });
+      if (whole && !touched.has(j.id)) touched.set(j.id, "all");
+    });
+    recs.sort((a, b) => a.t - b.t);
+    const docs = new Map();
+    recs.forEach(c => { const k = c.k + "/" + c.i; if (!docs.has(k)) docs.set(k, { kind: c.k, id: c.i, b: c.b, t2: c.t2, h: c.h }); const d = docs.get(k); if (c.t2 >= d.t2) { d.t2 = c.t2; d.h = c.h; } });
+    /* records whose latest change is not in the journal (e.g. made by a computer still on an older version):
+       they still go back to how they were, but the person is told */
+    const unrecorded = [...docs.values()].filter(d => h32(last[d.kind].has(d.id) ? last[d.kind].get(d.id) : GONE) !== d.h);
+    return { target, tags: tagSet, docs: [...docs.values()], unrecorded, touched };
   }
   async function undoTo(logId) {
     await flush();
     const plan = undoPlan(logId);
-    if (!plan) throw new Error("This change can no longer be undone on this computer.");
-    if (plan.conflicts.length) throw new Error("Some of these records were changed on another computer since then. Sync and try again, or undo from that computer.");
+    if (!plan) throw new Error("This change can no longer be undone.");
     const keep = {}; KEEP_ON_UNDO.forEach(k => keep[k] = state.settings[k]);
     plan.docs.forEach(d => { applyDoc(d.kind, d.id, d.b == null ? null : JSON.parse(d.b)); pending.add(d.kind); });
     KEEP_ON_UNDO.forEach(k => { if (keep[k] !== undefined) state.settings[k] = keep[k]; });
     sortAll(); fixUp(); if (typeof sibCache !== "undefined") sibCache = null;
-    journal.splice(plan.index); tags = [];
+    /* the rolled-back undo points are used up, on every computer */
+    plan.touched.forEach((what, id) => {
+      const j = undoPts[id]; if (!j) return;
+      if (what === "all") jSet(id, null);
+      else { const keepCh = j.ch.filter((c, n) => !what.includes(n)); if (keepCh.length || (j.tags || []).length) jSet(id, { ...j, ch: keepCh }); else jSet(id, null); }
+    });
+    tags = []; lastOwn = "";
     journalOff = true; const p = flush(); journalOff = false; await p;   /* the undo itself is not journalled */
-    await setMeta("journal", { seq: jSeq, list: journal });
     return plan;
+  }
+  /* undo points kept by the earlier (this-computer-only) version: share them */
+  async function adoptOldJournal() {
+    const jm = await getMeta("journal", null);
+    if (!jm || !Array.isArray(jm.list)) return;
+    jm.list.forEach(j => { const id = devId + "-old-" + j.seq; if (!undoPts[id]) jSet(id, { ts: j.ts, te: j.ts, dev: devId, tags: j.tags || [], ch: (j.ch || []).map(c => ({ ...c, t: j.ts, t2: j.ts })) }); });
+    await setMeta("journal", null);
+    if (undoDirty.size) touch("undo");
   }
 
   /* Saved at the end of each click / key press, so every action gets its own undo point in the journal
      (only changed records are written; online upload is still batched by sync.js). */
-  function touch(group) { (GROUPS[group] || [group]).forEach(k => pending.add(k)); if (!timer) timer = setTimeout(flush, 0); }
+  function touch(group) { (GROUPS[group] || [group]).forEach(k => { if (k !== "undo") pending.add(k); }); if (!timer) timer = setTimeout(flush, 0); }
   async function flush() {
-    clearTimeout(timer); timer = null; if (!pending.size || frozen) return;
+    clearTimeout(timer); timer = null; if ((!pending.size && !undoDirty.size) || frozen) return;
     const kinds = [...pending]; pending.clear();
     const out = [], changes = [];
     const note = (kind, id, before, after) => { if (!NO_UNDO.has(kind) && !(kind === "cfg" && id === "logo")) changes.push({ k: kind, i: id, b: before === undefined ? null : before, h: h32(after) }); };
-    kinds.forEach(kind => {
+    kinds.filter(k => k !== "undo").forEach(kind => {
       const seen = new Set(), L = last[kind];
       entries(kind).forEach(([id, obj]) => {
         if (id == null) return;
@@ -173,6 +216,16 @@ const Store = (() => {
       [...L.keys()].forEach(id => { if (!seen.has(id)) { note(kind, id, L.get(id), GONE); L.delete(id); out.push(doc(kind, id, null, true)); } });
     });
     journalAdd(changes);
+    /* undo points: only the ones that changed are compared (the journal can be large) */
+    if (undoDirty.size) {
+      const L = last.undo;
+      undoDirty.forEach(id => {
+        const j = undoPts[id];
+        if (j) { const s = JSON.stringify(j); if (L.get(id) !== s) { L.set(id, s); out.push(doc("undo", id, j, false)); } }
+        else if (L.has(id)) { L.delete(id); out.push(doc("undo", id, null, true)); }
+      });
+      undoDirty.clear();
+    }
     if (!out.length) return;
     try { await putMany("docs", out); } catch (e) { console.error(e); toast("Could not save on this computer. Please download a backup."); }
     listeners.forEach(f => f(out.length));
@@ -185,8 +238,8 @@ const Store = (() => {
   /* ---------- loading ---------- */
   async function load() {
     await open();
-    const jm = await getMeta("journal", null);
-    if (jm && Array.isArray(jm.list)) { journal = jm.list; jSeq = jm.seq || 0; }
+    devId = await getMeta("devId", "");
+    if (!devId) { devId = "d" + Math.random().toString(36).slice(2, 9); await setMeta("devId", devId); }
     let docs = await all("docs");
     journalOff = true;
     if (!docs.length && await migrateOld()) docs = await all("docs");
@@ -201,6 +254,7 @@ const Store = (() => {
     sortAll();
     fixUp();
     loadedCount = docs.length;
+    await adoptOldJournal();
     return docs.length;
   }
   /* make older data fit the current version */
@@ -231,7 +285,7 @@ const Store = (() => {
   /* ---------- backup & restore ---------- */
   function snapshot() {
     const docs = [];
-    Object.keys(KINDS).forEach(kind => entries(kind).forEach(([id, data]) => docs.push({ kind, id, data })));
+    Object.keys(KINDS).filter(k => k !== "undo").forEach(kind => entries(kind).forEach(([id, data]) => docs.push({ kind, id, data })));
     return { app: "school-office", version: 3, savedAt: new Date().toISOString(), docs };
   }
   /* replace everything in memory with a backup, then save (deletions included) */
@@ -240,17 +294,17 @@ const Store = (() => {
     fin = { records: [], expenses: [], cats: DEFAULT_CATS.slice(), staff: [], payroll: {}, advances: [] };
     att = { stu: {}, staff: {} }; exm = { subjects: {}, exams: [], marks: {}, grading: DEFAULT_GRADING.slice() };
     certs = []; logs = []; photos = {}; logo = "";
-    if (b.docs) b.docs.forEach(d => applyDoc(d.kind, d.id, d.data));
+    if (b.docs) b.docs.forEach(d => { if (d.kind !== "undo") applyDoc(d.kind, d.id, d.data); });
     else if (b.state) { importLegacy(b.state, b.fin, b.logo); }
     else throw new Error("This is not a backup file from this app.");
     sortAll(); fixUp();
-    GROUPS.all.forEach(k => pending.add(k));
+    journalReset();            /* older undo points don't apply to restored data (removed online too) */
+    GROUPS.all.forEach(k => { if (k !== "undo") pending.add(k); });
     journalOff = true; const p = flush(); journalOff = false; await p;
-    await journalReset();      /* older undo points don't apply to restored data */
   }
   /* wipe this computer (used before downloading everything from online) */
   async function wipe() {
-    frozen = true; await clearAll(); revs.clear(); dirty.clear(); Object.values(last).forEach(m => m.clear()); journal = []; tags = [];
+    frozen = true; await clearAll(); revs.clear(); dirty.clear(); Object.values(last).forEach(m => m.clear()); undoPts = {}; undoDirty.clear(); tags = []; lastOwn = "";
   }
 
   /* ---------- used by sync.js ---------- */

@@ -269,24 +269,34 @@ $("#undoPwBox").addEventListener("click", async e => {
 /* ================================================================
    Undo: roll everything back to just before a change-log entry
    ================================================================ */
-let undoTarget = null, undoFails = 0, undoWaitUntil = 0;
+let undoTarget = null, undoNet = "local", undoFails = 0, undoWaitUntil = 0;
 $("#lgWrap").addEventListener("click", e => { const b = e.target.closest(".lgUndo"); if (b) openUndo(b.closest("tr").dataset.id); });
-function openUndo(id) {
+/* get the newest data and undo points from the other computers first */
+async function syncForUndo() {
+  if (typeof Sync === "undefined" || !Sync.signedIn()) return "local";
+  for (let i = 0; i < 50 && Sync.status() === "syncing"; i++) await new Promise(r => setTimeout(r, 200));
+  await Sync.syncNow(true);
+  return Sync.status() === "ok" ? "ok" : "offline";
+}
+async function openUndo(id) {
+  const btn = $$("#lgWrap .lgUndo").find(b => b.closest("tr").dataset.id === id);
+  if (btn) { btn.disabled = true; btn.textContent = "Getting latest..."; }
+  const net = await syncForUndo();
+  if (btn) { btn.disabled = false; btn.textContent = "Undo to here"; }
   const target = logById(id), plan = Store.undoPlan(id);
-  if (!target || !plan) { toast("This change can no longer be undone on this computer."); return renderLog(); }
-  undoTarget = id;
+  if (!target || !plan) { toast("This change can no longer be undone (it may have been undone already from another computer)."); return renderLog(); }
+  undoTarget = id; undoNet = net;
   const set = new Set(plan.tags), list = logs.filter(l => set.has(l.id) && !l.undo).slice().reverse();
-  const others = logs.filter(l => l.ts >= target.ts && !set.has(l.id) && !l.undo && !l.sec && !l.undoneBy).length;
-  $("#undoInfo").innerHTML = "Everything back to just before <b>" + esc(target.action) + "</b> (" + esc(fmtTs(target.ts)) + ") will be undone: <b>" + list.length + " change" + (list.length === 1 ? "" : "s") +
+  $("#undoInfo").innerHTML = "Everything back to just before <b>" + esc(target.action) + "</b> (" + esc(fmtTs(target.ts)) + ") will be undone on every computer: <b>" + list.length + " change" + (list.length === 1 ? "" : "s") +
     "</b>, newest first below. The undo is recorded in the Change Log and in Undo history.";
   $("#undoList").innerHTML = list.map(l => '<div class="undo-item"><span class="muted">' + esc(fmtTs(l.ts)) + " &middot; " + esc(l.user) + "</span><br><b>" + esc(l.action) + "</b> " + esc(l.detail) + "</div>").join("");
   const warn = [];
-  if (plan.conflicts.length) warn.push("Some of these records were changed on another computer afterwards, so this undo can't be done safely here. Wait for sync to finish and try again, or undo from that computer.");
-  if (others) warn.push(others + " change" + (others === 1 ? " was" : "s were") + " made on another computer in this period. Those are not part of this undo.");
+  if (net === "offline") warn.push("This computer can't reach the online data right now. Changes made on other computers that haven't downloaded here yet won't be included. The undo will upload when the internet is back.");
+  if (plan.unrecorded.length) warn.push(plan.unrecorded.length + " record" + (plan.unrecorded.length === 1 ? " was" : "s were") + " also changed by a computer running an older version of the app. " + (plan.unrecorded.length === 1 ? "It" : "They") + " will still go back to how " + (plan.unrecorded.length === 1 ? "it was" : "they were") + " at that point.");
   $("#undoWarn").innerHTML = warn.map(w => "<p>" + esc(w) + "</p>").join(""); $("#undoWarn").style.display = warn.length ? "" : "none";
   const noPw = !state.settings.undoPwHash;
   $("#undoPwWrap").style.display = noPw ? "none" : ""; $("#undoNoPw").style.display = noPw ? "" : "none";
-  $("#undoGo").disabled = noPw || plan.conflicts.length > 0;
+  $("#undoGo").disabled = noPw;
   $("#undoPw").value = ""; $("#undoErr").textContent = "";
   $("#undoDlg").showModal(); if (!noPw) $("#undoPw").focus();
 }
@@ -301,12 +311,17 @@ $("#undoForm").addEventListener("submit", async e => {
       $("#undoErr").textContent = "Wrong password."; $("#undoPw").value = ""; $("#undoPw").focus(); btn.disabled = false; return;
     }
     undoFails = 0;
-    const target = logById(undoTarget), plan = await Store.undoTo(undoTarget);
+    $("#undoErr").textContent = "Undoing...";
+    if (undoNet === "ok") await syncForUndo();          /* anything that arrived while the dialog was open */
+    const target = logById(undoTarget);
+    if (!target || !Store.canUndo(undoTarget)) throw new Error("This change was just undone from another computer.");
+    const plan = await Store.undoTo(undoTarget);
     const set = new Set(plan.tags), undone = logs.filter(l => set.has(l.id) && !l.undo);
     const rec = logAct("Changes undone", undone.length + " change" + (undone.length === 1 ? "" : "s") + " undone, back to just before \u201c" + target.action + "\u201d of " + fmtTs(target.ts),
       { undo: { to: target.id, toTs: target.ts, toAction: target.action, records: plan.docs.length, entries: undone.map(l => ({ id: l.id, ts: l.ts, user: l.user, action: l.action, detail: l.detail })) } });
     undone.forEach(l => l.undoneBy = rec.id);
     Store.touch("log"); await Store.flush();
+    if (typeof Sync !== "undefined" && Sync.signedIn()) Sync.syncNow(true);   /* send the undo to the other computers now */
     $("#undoDlg").close(); undoTarget = null;
     bindSettings(); renderLogo(); if (typeof updateLockBtn === "function") updateLockBtn();
     renderLog(); toast(undone.length + " change" + (undone.length === 1 ? "" : "s") + " undone.");
