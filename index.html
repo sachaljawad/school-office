@@ -772,6 +772,26 @@
   </div>
 </dialog>
 
+<!-- Correct a payment dialog -->
+<dialog id="pcDlg">
+  <form class="dlg" id="pcForm" autocomplete="off">
+    <h3>Correct payment</h3>
+    <p id="pcInfo"></p>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:10px 12px">
+      <div class="field"><label>Amount actually received</label><input id="pcAmt" inputmode="decimal" required></div>
+      <div class="field"><label>Date</label><input type="date" id="pcDate" required></div>
+      <div class="field"><label>Method</label><select id="pcMethod"><option>Cash</option><option>Bank deposit</option><option>Online transfer</option><option>Cheque</option></select></div>
+      <div class="field"><label>Receipt / Ref no.</label><input id="pcRef"></div>
+      <div class="field" style="grid-column:1/-1"><label>Reason for correction</label><input id="pcWhy" placeholder="e.g. Typed 5000 instead of 3300"></div>
+    </div>
+    <p class="hint" style="margin-top:10px">The receipt number stays the same. If this payment had created an advance that was taken off a later challan, that later challan is worked out again and you can print a revised copy. The change is recorded in the Change Log.</p>
+    <div class="dlg-actions" style="margin-top:14px">
+      <button class="btn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn primary" type="submit">Save correction</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="tip" id="tip"></div>
 
 
