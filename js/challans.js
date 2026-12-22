@@ -25,7 +25,8 @@ function targetRows() {
   });
 }
 
-function challanCopy(r, no, copyName, rec) {
+function challanCopy(r, no, copyName, rec, opt) {
+  opt = opt || {};
   const S0 = state.settings, cur = esc(S0.currency || "");
   /* a recorded challan of an earlier month is reprinted exactly as it was issued */
   const S = rec ? { ...S0, feeMonth: rec.month, issueDate: rec.issueDate, dueDate: rec.dueDate, lateFine: rec.fineMode === "fixed" ? rec.fine : 0 } : S0;
@@ -37,7 +38,7 @@ function challanCopy(r, no, copyName, rec) {
   const bankLines = [["Bank", S.bankName], ["Branch", S.branch], ["A/C Title", S.accTitle], ["A/C No.", S.accNo]].filter(x => hasVal(x[1]));
   const n = lines.length + (credit > 0 ? 2 : 0);
   let h = '<div class="copy' + (n > 6 ? " dense" : "") + (n > 10 ? " xdense" : "") + '">';
-  if (rec) h += stampHtml(rec);
+  if (rec && !opt.revised) h += stampHtml(rec);
   if (copyName) h += '<div class="copy-tag">' + T(copyName) + "</div>";
   h += '<div class="sch">' + (logo ? '<img src="' + logo + '" alt="">' : "") + '<div class="t"><b>' + esc(S.schoolName) + "</b>" +
        (hasVal(S.address) ? "<span>" + esc(S.address) + "</span>" : "") + (hasVal(S.phone) ? "<span>" + esc(S.phone) + "</span>" : "") + "</div>" +
@@ -64,6 +65,7 @@ function challanCopy(r, no, copyName, rec) {
   const fine = num(S.lateFine);
   if (fine && net > 0) h += '<div class="late">' + T("Payable after due date") + ": <b>" +
     (S.fineMode === "daily" ? cur + " " + fmt(net) + " + " + esc(fineText()) + " fine" : cur + " " + fmt(net + fine) + "</b> (incl. fine " + cur + " " + fmt(fine) + ")<b>") + "</b></div>";
+  if (opt.revised) h += '<div class="notes"><b>Revised challan</b> (issued ' + esc(fmtDate(today())) + "). This replaces the earlier copy of challan " + esc(no) + ".</div>";
   if (hasVal(S.notes)) h += '<div class="notes">' + esc(S.notes) + "</div>";
   h += '<div class="sign"><div>' + T("Depositor") + "</div><div>" + T("Cashier / Bank Stamp") + "</div></div>";
   return h + "</div>";
@@ -199,3 +201,12 @@ function recordAndTell() {
 $("#recFin").onchange = e => { state.settings.recordOnPrint = e.target.checked; save(); };
 $("#recOnlyBtn").onclick = () => { if (!targetRows().length) return toast("There are no challans to record."); recordAndTell(); renderPreview(); };
 $("#printBtn").onclick = () => { if ($("#recFin").checked && !$("#chMonth").value) recordAndTell(); renderPreview(); setTimeout(() => window.print(), 60); };
+
+/* print recorded challans straight away (e.g. a revised challan after a correction) */
+function printRecordChallans(recs, opt) {
+  const copies = String(state.settings.copies || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3); if (!copies.length) copies.push("");
+  $("#printArea").innerHTML = '<div class="pages">' + recs.map(rec => '<div class="page">' + copies.map(c => challanCopy(null, rec.challanNo, c, rec, opt)).join('<div class="cut"></div>') + "</div>").join("") + "</div>";
+  document.body.classList.add("print-doc");
+  $("#pageSize").textContent = "@page{size:A4 landscape;margin:0}";
+  setTimeout(() => window.print(), 80);
+}

@@ -326,3 +326,7 @@ table.list tr.undo-row td{background:#f8f6fd}
 .undo-list{margin:6px 0 0;padding-left:18px;font-size:13px}
 .undo-list li{margin-bottom:4px}
 .btn.danger-fill{background:var(--danger);border-color:var(--danger);color:#fff}
+/* payment corrections */
+.fix-note{margin-top:12px;background:#fff6de;color:#6b4600;border-radius:6px;padding:8px 12px;font-size:13px}
+.fix-note ul{margin:6px 0 0;padding-left:18px}
+.fix-note li{margin-bottom:4px}

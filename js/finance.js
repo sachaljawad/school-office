@@ -172,12 +172,16 @@ $("#fcBulkPaid").onclick = () => {
 /* ---------- History / record details ---------- */
 let histRec = null;
 function openHist(rec) {
+  if (histRec !== rec) { histEffects = null; feeEdit = false; }
   histRec = rec; $("#histInfo").innerHTML = "<b>" + esc(rec.name) + "</b> &middot; Challan " + esc(rec.challanNo) + " &middot; " + esc(rec.month) + " &middot; due " + esc(fmtDate(rec.dueDate));
   renderHist(); if (!$("#histDlg").open) $("#histDlg").showModal();
 }
+let feeEdit = false;
 function renderHist() {
   const rec = histRec, x = rc(rec);
-  let h = '<table class="list"><tbody>' + rec.items.map(it => "<tr><td>" + esc(it[0]) + '</td><td class="r">' + fmt(it[1]) + "</td></tr>").join("");
+  if (feeEdit) { $("#histBody").innerHTML = feeEditHtml(rec); return; }
+  let h = '<div style="display:flex;justify-content:flex-end;margin:-4px 0 4px"><a href="#" data-h="editfees" title="Correct the fee amounts on this challan">Edit fees</a></div>' +
+    '<table class="list"><tbody>' + rec.items.map(it => "<tr><td>" + esc(it[0]) + '</td><td class="r">' + fmt(it[1]) + "</td></tr>").join("");
   if (num(rec.fineCharged)) h += '<tr><td>Late fine <a href="#" data-h="unfine" class="muted">(remove)</a></td><td class="r">' + fmt(rec.fineCharged) + "</td></tr>";
   h += '<tr><td><b>Amount due</b></td><td class="r"><b>' + fmt(x.due) + "</b></td></tr></tbody></table>";
   h += '<h4 style="margin:14px 0 6px">Payments</h4>';
@@ -185,10 +189,14 @@ function renderHist() {
   else h += '<table class="list"><thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th class="r">Amount</th><th></th></tr></thead><tbody>' +
     rec.payments.map(p => p.adj ? '<tr><td class="muted">-</td><td>' + esc(fmtDate(p.date)) + '</td><td class="muted">' + esc(p.method) + '</td><td class="r">' + fmt(p.amount) + "</td><td></td></tr>" : "<tr><td>" + esc(p.rno || "-") + "</td><td>" + esc(fmtDate(p.date)) + "</td><td>" + esc(p.method) + (hasVal(p.ref) ? '<div class="muted">' + esc(p.ref) + "</div>" : "") + '</td><td class="r">' + fmt(p.amount) +
       '</td><td class="acts"><button class="btn sm" data-h="rcpt" data-pid="' + p.id + '">Receipt</button>' + (waNumber(phoneFor(rec)) ? '<button class="btn sm wa-btn" data-h="warc" data-pid="' + p.id + '">WhatsApp</button>' : "") +
+      '<button class="btn sm" data-h="editpay" data-pid="' + p.id + '" title="Correct a wrong amount, date or method">Correct</button>' +
       '<button class="x-btn" data-h="delpay" data-pid="' + p.id + '" title="Delete this payment">&times;</button></td></tr>').join("") + "</tbody></table>";
   h += '<p style="margin:10px 0 0">Balance: <b>' + money(Math.max(0, x.bal)) + "</b> " + badge(x.st) + ' &nbsp; <a href="#" data-h="stmt">Full account statement</a></p>';
   if (rec.carried && x.bal > 0) h += '<p class="note">This balance was moved to the Arrears column for the next challan, so it is collected there. <a href="#" data-h="uncarry">Undo carry forward</a></p>';
   else if (x.bal > 0) h += '<div style="margin-top:10px"><button class="btn primary sm" data-h="pay">Receive payment</button></div>';
+  if (recsOf(rec.skey).some(r => r.payments.some(q => q.adj)))
+    h += '<p class="muted" style="margin:8px 0 0;font-size:12px">Advance shown wrong after an earlier fix? <a href="#" data-h="rebal">Recalculate advances for ' + esc(rec.name) + "</a></p>";
+  h += effectsHtml(rec);
   $("#histBody").innerHTML = h;
 }
 $("#histBody").addEventListener("click", e => {
@@ -196,7 +204,24 @@ $("#histBody").addEventListener("click", e => {
   const rec = histRec, act = a.dataset.h;
   if (act === "delpay") {
     const p = rec.payments.find(q => q.id === a.dataset.pid); if (!p || !confirm("Delete this payment of " + money(num(p.amount)) + "?")) return;
-    rec.payments = rec.payments.filter(q => q !== p); logAct("Payment deleted", money(num(p.amount)) + " of " + rec.name + " for " + rec.month + " (receipt " + (p.rno || "-") + ")");
+    const snap = finSnap(rec.skey);
+    logAct("Payment deleted", money(num(p.amount)) + " of " + rec.name + " for " + rec.month + " (receipt " + (p.rno || "-") + ")");
+    rec.payments = rec.payments.filter(q => q !== p);
+    rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);
+  }
+  else if (act === "editpay") { const p = rec.payments.find(q => q.id === a.dataset.pid); if (p) openPayEdit(rec, p); return; }
+  else if (act === "reprint") { const r2 = fin.records.find(q => q.id === a.dataset.rid); if (r2) printRecordChallans([r2], { revised: true }); return; }
+  else if (act === "toarrears") { addShortfallToLater(rec, a.dataset.rid); }
+  else if (act === "editfees") { feeEdit = true; renderHist(); return; }
+  else if (act === "feecancel") { feeEdit = false; renderHist(); return; }
+  else if (act === "feeadd") { const tb = $("#feItems"); tb.insertAdjacentHTML("beforeend", feeLineHtml("", "")); tb.lastElementChild.querySelector("input").focus(); return; }
+  else if (act === "feerm") { a.closest("tr").remove(); feeEditTotal(); return; }
+  else if (act === "feesave") { if (!saveFeeEdit(rec)) return; }
+  else if (act === "applylater") { applyFeeChangeLater(rec, a.dataset.rid); }
+  else if (act === "rebal") {
+    const snap = finSnap(rec.skey); rebalanceAdvances(rec.skey); histEffects = finEffects(rec.skey, snap);
+    if (!histEffects.length) { toast("Advances for " + rec.name + " were already correct."); return; }
+    logAct("Advances recalculated", rec.name + ": " + histEffects.map(e => { const r = fin.records.find(q => q.id === e.id); return (r ? r.month : "") + " advance " + fmt(e.advFrom) + " \u2192 " + fmt(e.advTo); }).join(", "));
   }
   else if (act === "unfine") { logAct("Late fine removed", money(num(rec.fineCharged)) + " for " + rec.name + ", " + rec.month); rec.fineCharged = 0; }
   else if (act === "uncarry") { rec.carried = false; logAct("Carry forward undone", rec.name + ", " + rec.month); }
@@ -208,7 +233,7 @@ $("#histBody").addEventListener("click", e => {
 $("#histDelete").onclick = () => {
   if (!histRec || !confirm("Delete this challan record and its payments from Finance?")) return;
   logAct("Challan record deleted", histRec.name + ", " + histRec.month + " (" + money(rc(histRec).due) + ")");
-  fin.records = fin.records.filter(r => r !== histRec); $("#histDlg").close(); saveFin(); renderFinance();
+  fin.records = fin.records.filter(r => r !== histRec); rebalanceAdvances(histRec.skey); $("#histDlg").close(); saveFin(); renderFinance();
 };
 $("#fcDelMonth").onclick = () => {
   const m = $("#fcMonth").value;
@@ -217,6 +242,171 @@ $("#fcDelMonth").onclick = () => {
   if (!confirm('Delete all ' + n + ' challan records for "' + m + '" (including their payments)? This cannot be undone.')) return;
   fin.records = fin.records.filter(r => r.month !== m); logAct("Month's records deleted", n + " challan record(s) for " + m); saveFin(); $("#fcMonth").value = ""; renderFees();
 };
+
+/* ---------- Correcting a wrong payment, also after the month has moved on ---------- */
+/* Advance (overpaid) money is moved onto later challans as book entries when they are recorded.
+   After a payment is corrected those moves are worked out again for that student, oldest first. */
+const recsOf = k => fin.records.filter(r => r.skey === k).sort((a, b) => a.created - b.created);
+const advIn = rec => rec.payments.filter(p => p.adj && num(p.amount) > 0).reduce((t, p) => t + num(p.amount), 0);
+function rebalanceAdvances(k) {
+  const recs = recsOf(k);
+  recs.forEach(r => r.payments = r.payments.filter(p => !p.adj));
+  recs.forEach((rec, i) => {
+    if (!i || num(rec.total) <= 0) return;
+    let left = Math.min(num(rec.total), recs.slice(0, i).reduce((t, x) => t + Math.max(0, -rc(x).bal), 0)); if (left <= 0) return;
+    const want = left, date = rec.issueDate || isoDate(new Date(rec.created));
+    recs.slice(0, i).forEach(x => {
+      if (left <= 0) return; const over = -rc(x).bal; if (over <= 0) return;
+      const take = Math.min(over, left); left -= take;
+      x.payments.push({ id: uid(), adj: true, date, amount: -take, method: "Advance moved to " + rec.month, ref: "" });
+    });
+    rec.payments.push({ id: uid(), adj: true, date, amount: want - left, method: "Advance adjusted", ref: "" });
+  });
+}
+const finSnap = k => new Map(recsOf(k).map(r => [r.id, { adv: advIn(r), bal: rc(r).bal }]));
+/* what a correction changed on the student's other challans */
+function finEffects(k, snap) {
+  return recsOf(k).map(r => { const o = snap.get(r.id); return o && (o.adv !== advIn(r) || o.bal !== rc(r).bal) ? { id: r.id, advFrom: o.adv, advTo: advIn(r), balFrom: o.bal, balTo: rc(r).bal } : null; }).filter(Boolean);
+}
+let histEffects = null;
+function effectsHtml(rec) {
+  const eff = (histEffects || []).filter(e => e.id !== rec.id && !e.self), h = [];
+  if ((histEffects || []).some(e => e.self && e.id === rec.id))
+    h.push("<li>This challan's fees were corrected. <a href=\"#\" data-h=\"reprint\" data-rid=\"" + rec.id + "\">Print revised " + esc(rec.month) + " challan</a></li>");
+  laterWithSameMistake(rec).forEach(r => h.push("<li><b>" + esc(r.month) + "</b> (challan " + esc(r.challanNo) + ") still has the old amount. <a href=\"#\" data-h=\"applylater\" data-rid=\"" + r.id + "\">Correct it the same way</a></li>"));
+  eff.forEach(e => { const r = fin.records.find(q => q.id === e.id); if (!r) return;
+    h.push("<li><b>" + esc(r.month) + "</b> (challan " + esc(r.challanNo) + "): " + (e.advFrom !== e.advTo ? "advance taken off changed from " + fmt(e.advFrom) + " to " + fmt(e.advTo) + ". " : "") +
+      "Balance now <b>" + money(Math.max(0, e.balTo)) + "</b>" + (e.balTo < 0 ? " (advance " + fmt(-e.balTo) + ")" : "") + '. <a href="#" data-h="reprint" data-rid="' + r.id + '">Print revised ' + esc(r.month) + " challan</a></li>"); });
+  /* this challan now has money owing, but a later challan has already been issued */
+  const x = rc(rec), later = recsOf(rec.skey).filter(r => r.created > rec.created).pop();
+  if (x.bal > 0 && !rec.carried && later)
+    h.push("<li>" + esc(rec.month) + " now has <b>" + money(x.bal) + "</b> unpaid. " + '<a href="#" data-h="toarrears" data-rid="' + later.id + '">Add it to the ' + esc(later.month) + " challan as arrears</a>, or leave it here to collect separately.</li>");
+  return h.length ? '<div class="fix-note"><b>Effect on other challans</b><ul>' + h.join("") + "</ul></div>" : "";
+}
+function addShortfallToLater(rec, laterId) {
+  const later = fin.records.find(r => r.id === laterId), amt = rc(rec).bal; if (!later || amt <= 0) return;
+  if (!confirm("Add " + money(amt) + " unpaid from " + rec.month + " to " + rec.name + "'s " + later.month + " challan as arrears?")) return;
+  logAct("Balance moved to later challan", rec.name + ": " + money(amt) + " from " + rec.month + " added to " + later.month + " (challan " + later.challanNo + ") as arrears");
+  const snap = finSnap(rec.skey);
+  rec.carried = true; rec.carriedAt = later.created - 1;
+  const it = later.items.find(i => key(i[0]) === "arrears");
+  if (it) it[1] = num(it[1]) + amt; else later.items.push(["Arrears", amt]);
+  later.total = num(later.total) + amt;
+  /* keep the student's Arrears column in step if that is the month being worked on now */
+  const st = state.rows.find(r => skey(r) === rec.skey), col = state.feeCols.find(c => key(c.name) === "arrears");
+  if (st && col && later.month === curMonthLabel()) { setFee(st, col.id, String(num(st.fees[col.id]) + amt)); save(); }
+  rebalanceAdvances(rec.skey);
+  histEffects = finEffects(rec.skey, snap);
+}
+let pcCtx = null;
+function openPayEdit(rec, p) {
+  pcCtx = { rec, p };
+  $("#pcInfo").innerHTML = "<b>" + esc(rec.name) + "</b> &middot; " + esc(rec.month) + " &middot; receipt " + esc(p.rno || "-") + " &middot; challan amount " + money(rc(rec).due);
+  $("#pcAmt").value = String(num(p.amount)); $("#pcDate").value = p.date || today(); $("#pcMethod").value = p.method; $("#pcRef").value = p.ref || ""; $("#pcWhy").value = "";
+  if ($("#pcMethod").value !== p.method) $("#pcMethod").value = "Cash";
+  $("#pcDlg").showModal(); $("#pcAmt").select();
+}
+$("#pcForm").addEventListener("submit", e => {
+  e.preventDefault(); if (!pcCtx) return;
+  const { rec, p } = pcCtx, amt = num($("#pcAmt").value), why = $("#pcWhy").value.trim();
+  if (amt <= 0) return toast("Enter the amount actually received. To remove the payment completely, use the \u00d7 button instead.");
+  const old = { amount: num(p.amount), date: p.date, method: p.method, ref: p.ref || "" };
+  const nw = { amount: amt, date: $("#pcDate").value || p.date, method: $("#pcMethod").value, ref: $("#pcRef").value.trim() };
+  const ch = [];
+  if (old.amount !== nw.amount) ch.push("amount " + money(old.amount) + " \u2192 " + money(nw.amount));
+  if (old.date !== nw.date) ch.push("date " + fmtDate(old.date) + " \u2192 " + fmtDate(nw.date));
+  if (old.method !== nw.method) ch.push("method " + old.method + " \u2192 " + nw.method);
+  if (old.ref !== nw.ref) ch.push("ref " + (old.ref || "-") + " \u2192 " + (nw.ref || "-"));
+  if (!ch.length) { $("#pcDlg").close(); return; }
+  const snap = finSnap(rec.skey);
+  logAct("Payment corrected", rec.name + ", " + rec.month + " (receipt " + (p.rno || "-") + "): " + ch.join(", ") + (why ? ". Reason: " + why : ""));
+  Object.assign(p, nw, { corrected: { at: new Date().toISOString(), by: currentUser(), from: old, why } });
+  rebalanceAdvances(rec.skey);
+  histEffects = finEffects(rec.skey, snap);
+  $("#pcDlg").close(); pcCtx = null; saveFin(); renderHist(); renderFinance();
+  toast("Payment corrected." + (histEffects.some(x => x.id !== rec.id) ? " Later challans were updated, see below." : ""));
+});
+
+/* ---------- Editing the fees of an issued challan (any month) ---------- */
+const feeLineHtml = (label, amt) => '<tr><td><input class="fe-l" value="' + esc(label) + '" placeholder="Description"></td><td class="r"><input class="fe-a" inputmode="decimal" style="width:110px;text-align:right" value="' + esc(amt) + '"></td><td><button class="x-btn" data-h="feerm" title="Remove this line">&times;</button></td></tr>';
+function feeEditHtml(rec) {
+  const st = studentOf(rec);
+  return '<p class="muted" style="margin:0 0 8px">Correct the amounts exactly as they should have been on this challan. Payments stay as they are; balances, advances and arrears on later challans are worked out again.</p>' +
+    '<table class="list"><thead><tr><th>Description</th><th class="r">Amount</th><th></th></tr></thead><tbody id="feItems">' + rec.items.map(it => feeLineHtml(it[0], String(it[1]))).join("") + "</tbody>" +
+    '<tfoot><tr><td><a href="#" data-h="feeadd">+ Add a line</a></td><td class="r"><b id="feTotal"></b></td><td></td></tr></tfoot></table>' +
+    '<div class="field" style="margin-top:10px"><label>Reason for correction</label><input id="feWhy" placeholder="e.g. Tuition fee was changed by mistake"></div>' +
+    (st ? '<label class="check" style="margin-top:8px"><input type="checkbox" id="feStudent" checked> Also correct ' + esc(st.name) + "'s fees in the student table, so the next challans use the right amounts</label>" : "") +
+    '<div class="dlg-actions" style="margin-top:12px"><button class="btn" type="button" data-h="feecancel">Cancel</button><button class="btn primary" type="button" data-h="feesave">Save corrected fees</button></div>';
+}
+const studentOf = rec => state.rows.find(r => r.id === rec.studentId) || state.rows.find(r => skey(r) === rec.skey);
+function feeEditRead() {
+  return $$("#feItems tr").map(tr => [tr.querySelector(".fe-l").value.trim(), tr.querySelector(".fe-a").value.trim()]).filter(([l, a]) => l || a);
+}
+function feeEditTotal() { const t = $("#feTotal"); if (t) t.textContent = "Total " + fmt(feeEditRead().reduce((s, [, a]) => s + num(a), 0)); }
+$("#histBody").addEventListener("input", e => { if (e.target.classList.contains("fe-a")) feeEditTotal(); });
+/* the record whose Arrears line holds this challan's carried balance (or null if not printed yet) */
+function carryTarget(rec) {
+  return fin.records.filter(n => n.skey === rec.skey && n !== rec && n.created > (rec.carriedAt || rec.created)).sort((a, b) => a.created - b.created)[0] || null;
+}
+function addArrears(rec, amt) {        /* add (or take off, if negative) an amount on a challan's Arrears line */
+  let it = rec.items.find(i => key(i[0]) === "arrears");
+  if (!it) { if (amt <= 0) return; it = ["Arrears", 0]; rec.items.push(it); }
+  it[1] = Math.round((num(it[1]) + amt) * 100) / 100;
+  if (it[1] <= 0) rec.items = rec.items.filter(i => i !== it);
+  rec.total = rec.items.reduce((t, i) => t + num(i[1]), 0);
+}
+function addArrearsColumn(rec, amt) {   /* same for the student's Arrears column used for the next challans */
+  const st = studentOf(rec), col = state.feeCols.find(c => key(c.name) === "arrears"); if (!st || !col || !amt) return;
+  const v = Math.round((num(st.fees[col.id]) + amt) * 100) / 100; setFee(st, col.id, v > 0 ? String(v) : ""); save();
+}
+let lastFeeEdit = null;
+function saveFeeEdit(rec) {
+  const lines = feeEditRead();
+  if (lines.some(([l]) => !l)) { toast("Every line needs a description."); return false; }
+  if (lines.some(([, a]) => a === "" || !isFinite(parseFloat(a.replace(/[,\s]/g, ""))))) { toast("Every line needs an amount."); return false; }
+  const items = lines.map(([l, a]) => [l, Math.round(num(a) * 100) / 100]), total = items.reduce((t, i) => t + i[1], 0);
+  const oldItems = rec.items.map(i => [i[0], num(i[1])]);
+  if (JSON.stringify(items) === JSON.stringify(oldItems)) { feeEdit = false; renderHist(); return true; }
+  const why = ($("#feWhy").value || "").trim(), toStudent = $("#feStudent") && $("#feStudent").checked;
+  const snap = finSnap(rec.skey), oldBal = rc(rec).bal, oldTotal = num(rec.total);
+  /* describe the change line by line for the Change Log */
+  const old = new Map(oldItems), nw = new Map(items), diff = [];
+  new Set([...old.keys(), ...nw.keys()]).forEach(l => { const a = old.get(l), b = nw.get(l);
+    if (a === undefined) diff.push(l + " added " + fmt(b)); else if (b === undefined) diff.push(l + " removed (" + fmt(a) + ")"); else if (a !== b) diff.push(l + " " + fmt(a) + " \u2192 " + fmt(b)); });
+  logAct("Challan fees corrected", rec.name + ", " + rec.month + " (challan " + rec.challanNo + "): " + diff.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(total) + (why ? ". Reason: " + why : ""));
+  rec.items = items; rec.total = total; rec.feesCorrected = { at: new Date().toISOString(), by: currentUser(), from: oldItems, why };
+  /* this challan's unpaid balance was already carried into a later challan's Arrears: keep that in step */
+  if (rec.carried) {
+    const delta = Math.max(0, rc(rec).bal) - Math.max(0, oldBal), tgt = carryTarget(rec);
+    if (delta) { if (tgt) { addArrears(tgt, delta); if (tgt.month === curMonthLabel()) addArrearsColumn(rec, delta); } else addArrearsColumn(rec, delta); }
+    if (rc(rec).bal <= 0) rec.carried = false;
+  }
+  /* correct the student's own fees so the next challans are right */
+  if (toStudent) { const st = studentOf(rec);
+    if (st) items.forEach(([l, a]) => { const col = state.feeCols.find(c => key(c.name) === key(l) && key(c.name) !== "arrears"); if (col && old.get(l) !== a && num(st.fees[col.id]) === old.get(l)) setFee(st, col.id, String(a)); });
+    save(); }
+  rebalanceAdvances(rec.skey);
+  histEffects = finEffects(rec.skey, snap).concat([{ id: rec.id, self: true }]);
+  lastFeeEdit = { recId: rec.id, changes: items.filter(([l, a]) => old.has(l) && old.get(l) !== a).map(([l, a]) => [l, old.get(l), a]) };
+  feeEdit = false; saveFin();
+  toast("Fees corrected for " + rec.name + ", " + rec.month + ".");
+  return true;
+}
+/* later challans that still have the same wrong amount */
+function laterWithSameMistake(rec) {
+  if (!lastFeeEdit || lastFeeEdit.recId !== rec.id || !lastFeeEdit.changes.length) return [];
+  return recsOf(rec.skey).filter(r => r.created > rec.created && lastFeeEdit.changes.some(([l, a]) => r.items.some(i => key(i[0]) === key(l) && num(i[1]) === a)));
+}
+function applyFeeChangeLater(rec, laterId) {
+  const later = fin.records.find(r => r.id === laterId); if (!later || !lastFeeEdit) return;
+  const snap = finSnap(rec.skey), oldTotal = num(later.total), d = [];
+  lastFeeEdit.changes.forEach(([l, a, b]) => { const it = later.items.find(i => key(i[0]) === key(l) && num(i[1]) === a); if (it) { it[1] = b; d.push(l + " " + fmt(a) + " \u2192 " + fmt(b)); } });
+  later.total = later.items.reduce((t, i) => t + num(i[1]), 0);
+  logAct("Challan fees corrected", later.name + ", " + later.month + " (challan " + later.challanNo + "): " + d.join(", ") + ". Total " + money(oldTotal) + " \u2192 " + money(later.total) + ". Same correction as " + rec.month);
+  rebalanceAdvances(rec.skey);
+  const prev = (histEffects || []).filter(e => e.self);
+  histEffects = finEffects(rec.skey, snap).concat(prev);
+}
 
 /* ---------- Start next month: carry unpaid balances into Arrears and move the fee month ---------- */
 /* "December 2026" -> { m: 12, y: 2026 } (also understands "Dec 2026", "Dec-26") */
