@@ -300,12 +300,14 @@
         <select id="chMonth" title="Pick an earlier month to see or reprint its challans with a PAID / CARRIED FORWARD stamp"></select>
         <label class="status">Students</label>
         <select id="scope"></select>
+        <input type="search" id="chSearch" placeholder="Search name, father, roll, challan no., class..." autocomplete="off" style="min-width:260px">
         <span class="grow"></span>
         <label class="check" title="Adds these challans to Finance > Fee Collection so you can track payments"><input type="checkbox" id="recFin"> Record in Finance when printing</label>
         <button class="btn" id="recOnlyBtn">Record in Finance only</button>
         <button class="btn primary big" id="printBtn">Print / Save as PDF</button>
       </div>
       <div class="stats" id="stats"></div>
+      <div class="hint" id="chSearchNote" hidden></div>
       <div class="hint" id="pastNote" hidden></div>
       <div class="hint">In the print window choose <b>Landscape</b>, paper <b>A4</b>, margins <b>None</b>, and tick <b>Background graphics</b>. To get a PDF, choose "Save as PDF" as the printer.</div>
     </div>

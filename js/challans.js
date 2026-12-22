@@ -15,10 +15,29 @@ function renderScope() {
 }
 $("#scope").onchange = () => renderPreview();
 
-function targetRows() {
+/* search box: every word typed must appear in the name, father, roll no., challan no., class, section or phone */
+const chQuery = () => ($("#chSearch").value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+function chMatch(o, no) {
+  const q = chQuery(); if (!q.length) return true;
+  const hay = [o.name, o.father, o.rollNo, no, o.cls, o.section, o.phone, [o.cls, o.section].filter(hasVal).join("-")].map(v => String(v == null ? "" : v).toLowerCase()).join(" | ");
+  return q.every(w => hay.includes(w));
+}
+let chTimer = null;
+$("#chSearch").addEventListener("input", () => { clearTimeout(chTimer); chTimer = setTimeout(renderPreview, 180); });
+$("#chSearch").addEventListener("keydown", e => { if (e.key === "Escape" && e.target.value) { e.target.value = ""; renderPreview(); } });
+/* "Showing 3 of 120" line under the stats while searching */
+function chSearchNote(shown, all) {
+  const n = $("#chSearchNote"), q = ($("#chSearch").value || "").trim();
+  n.hidden = !q; if (!q) return;
+  n.innerHTML = "Search \u201c" + esc(q) + "\u201d: showing <b>" + shown + "</b> of " + all + ' challans. Printing and recording use only these. <a href="#" id="chSearchClear">Show all</a>';
+}
+document.addEventListener("click", e => { if (e.target.id === "chSearchClear") { e.preventDefault(); $("#chSearch").value = ""; renderPreview(); } });
+
+function targetRows(all) {
   const v = $("#scope").value || "all";
   return state.rows.map((r, i) => ({ r, i })).filter(({ r }) => {
     if (!isActive(r) || (!hasVal(r.name) && !hasVal(r.rollNo))) return false;
+    if (!all && !chMatch(r, challanNoOf(r))) return false;
     if (v === "selected") return selected.has(r.id);
     if (v.startsWith("class:")) return String(r.cls).trim() === v.slice(6);
     return true;
@@ -105,15 +124,16 @@ function stampHtml(rec) {
     return '<div class="stamp st-carried"><b>CARRIED FORWARD</b><span>' + (x.paid > 0 ? "Paid " + esc(fmt(x.paid)) + " &middot; " : "") + esc(cur + " " + fmt(x.bal)) + " to " + esc(to || "next challan") + "</span></div>"; }
   return '<div class="stamp st-unpaid"><b>' + (x.paid > 0 ? "PARTLY PAID" : "UNPAID") + "</b><span>" + esc(cur + " " + fmt(Math.max(0, x.bal))) + " due</span></div>";
 }
-function pastRecords(month) {
+function pastRecords(month, all) {
   const v = $("#scope").value || "all", byId = new Map(state.rows.map(r => [r.id, r]));
-  return fin.records.filter(rec => rec.month === month && (v === "all" || (v === "selected" ? selected.has(rec.studentId) : v.startsWith("class:") ? String(rec.cls).trim() === v.slice(6) : true)))
+  return fin.records.filter(rec => rec.month === month && (all || chMatch(rec, rec.challanNo)) && (v === "all" || (v === "selected" ? selected.has(rec.studentId) : v.startsWith("class:") ? String(rec.cls).trim() === v.slice(6) : true)))
     .sort((a, b) => String(a.challanNo).localeCompare(String(b.challanNo), undefined, { numeric: true }));
 }
 function renderPast(month) {
   const recs = pastRecords(month);
   const copies = String(state.settings.copies || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3); if (!copies.length) copies.push("");
   const cnt = st => recs.filter(r => rc(r).st === st).length;
+  chSearchNote(recs.length, pastRecords(month, true).length);
   $("#stats").innerHTML = '<div class="stat"><b>' + recs.length + "</b><span>challans issued for " + esc(month) + "</span></div>" +
     '<div class="stat"><b>' + cnt("paid") + "</b><span>stamped PAID</span></div>" +
     '<div class="stat"><b>' + cnt("carried") + "</b><span>stamped CARRIED FORWARD</span></div>" +
@@ -138,11 +158,13 @@ function renderPreview() {
   const total = list.reduce((s, x) => s + (fixed.has(x.r.id) ? num(fixed.get(x.r.id).total) : rowTotal(x.r)), 0);
   $("#stats").innerHTML =
     '<div class="stat"><b>' + list.length + "</b><span>challans</span></div>" +
+    (chSearchNote(list.length, targetRows(true).length) || "") +
     '<div class="stat"><b>' + list.length + "</b><span>A4 pages (" + copies.length + " cop" + (copies.length > 1 ? "ies" : "y") + " each)</span></div>" +
     '<div class="stat"><b>' + esc(state.settings.currency) + " " + fmt(total) + "</b><span>total fee for " + esc(curMonthLabel()) + "</span></div>" +
     '<div class="stat"><b>' + esc(fmtDate(state.settings.dueDate)) + "</b><span>due date</span></div>";
   $("#printBtn").disabled = !list.length;
-  if (!list.length) { $("#pages").innerHTML = '<div class="card empty no-print" style="width:100%"><h3>Nothing to print yet</h3>Add students first.</div>'; return; }
+  if (!list.length) { $("#pages").innerHTML = chQuery().length ? '<div class="card empty no-print" style="width:100%"><h3>No challans match your search</h3>Check the spelling, or search by roll number or challan number.</div>'
+    : '<div class="card empty no-print" style="width:100%"><h3>Nothing to print yet</h3>Add students first.</div>'; return; }
   if (fixed.size) { $("#pastNote").hidden = false; $("#pastNote").innerHTML = "<b>" + fixed.size + " challan" + (fixed.size === 1 ? " was" : "s were") + " corrected in Finance</b> and " + (fixed.size === 1 ? "is" : "are") + " shown with the corrected amounts: " +
     esc([...fixed.values()].map(x => x.name).join(", ")) + ". To change " + (fixed.size === 1 ? "it" : "them") + " again, use Edit fees in Finance &gt; Fee Collection."; }
   $("#pages").innerHTML = list.map(({ r }) => { const rec = fixed.get(r.id);
