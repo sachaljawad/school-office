@@ -294,7 +294,7 @@ function addShortfallToLater(rec, laterId) {
   later.total = num(later.total) + amt; later.corrected = true;
   /* keep the student's Arrears column in step if that is the month being worked on now */
   const st = state.rows.find(r => skey(r) === rec.skey), col = state.feeCols.find(c => key(c.name) === "arrears");
-  if (st && col && later.month === curMonthLabel()) { setFee(st, col.id, String(num(st.fees[col.id]) + amt)); save(); }
+  if (st && col && later.month === curMonthLabel()) { setFee(st, col.id, String(num(st.fees[col.id]) + amt)); resnap(st); save(); }
   rebalanceAdvances(rec.skey);
   histEffects = finEffects(rec.skey, snap);
 }
@@ -327,6 +327,48 @@ $("#pcForm").addEventListener("submit", e => {
   toast("Payment corrected." + (histEffects.some(x => x.id !== rec.id) ? " Later challans were updated, see below." : ""));
 });
 
+/* ---------- Student table -> this month's Finance records ----------
+   When a student's details or fees change in the student table, that student's challan for the
+   current fee month (already recorded in Finance) is updated too. Only the difference since the
+   record was last updated from the table is applied, so corrections made in Finance stay. */
+const tableLinesOf = st => feeLines(st).filter(l => l.amount !== 0).map(l => [l.label, Math.round(l.amount * 100) / 100]);
+const ID_FIELDS = ["rollNo", "name", "father", "cls", "section", "phone"];
+function curRecOf(st) { const m = curMonthLabel(); return fin.records.find(x => x.month === m && (x.studentId === st.id || (!x.studentId && x.skey === skey(st)))); }
+/* Finance changed the table itself: take the table as it is now as the new starting point */
+function resnap(st) { const rec = st && curRecOf(st); if (rec) rec.tableLines = tableLinesOf(st); }
+let syncNote = new Map(), syncNoteTimer = null;
+function syncRecordsFromTable() {
+  const m = curMonthLabel(); if (!m || !fin.records.length) return;
+  let touched = false; const rebal = new Set();
+  fin.records.forEach(rec => {
+    if (rec.month !== m) return;
+    const st = state.rows.find(r => r.id === rec.studentId) || (!rec.studentId && state.rows.find(r => skey(r) === rec.skey)); if (!st) return;
+    const now = tableLinesOf(st);
+    if (!rec.tableLines) { rec.tableLines = now; touched = true; return; }   /* first time: just remember */
+    /* name, father, class... (and keep the student's earlier months grouped with this one) */
+    ID_FIELDS.forEach(f => { const v = st[f] == null ? "" : st[f]; if ((rec[f] == null ? "" : rec[f]) !== v) { rec[f] = v; touched = true; } });
+    const nk = skey(st);
+    if (rec.skey !== nk) { const ok = rec.skey; fin.records.forEach(x => { if (x.skey === ok && (!x.studentId || x.studentId === st.id)) x.skey = nk; }); touched = true; }
+    if (JSON.stringify(now) === JSON.stringify(rec.tableLines)) return;
+    const prev = new Map(rec.tableLines.map(([l, a]) => [l, num(a)])), cur = new Map(now), before = num(rec.total);
+    new Set([...prev.keys(), ...cur.keys()]).forEach(l => {
+      const d = (cur.get(l) || 0) - (prev.get(l) || 0); if (!d) return;
+      const it = rec.items.find(i => key(i[0]) === key(l));
+      if (it) it[1] = Math.round((num(it[1]) + d) * 100) / 100; else rec.items.push([l, d]);
+    });
+    rec.items = rec.items.filter(i => num(i[1]) !== 0);
+    rec.total = rec.items.reduce((t, i) => t + num(i[1]), 0); rec.tableLines = now; touched = true;
+    if (rec.total !== before) { rebal.add(rec.skey); syncNote.set(rec.id, { name: rec.name, month: m, from: (syncNote.get(rec.id) || {}).from ?? before, to: rec.total }); }
+  });
+  rebal.forEach(k => rebalanceAdvances(k));
+  if (touched) saveFin();
+  if (syncNote.size) { clearTimeout(syncNoteTimer); syncNoteTimer = setTimeout(() => {
+    const list = [...syncNote.values()].filter(x => x.from !== x.to); syncNote = new Map(); if (!list.length) return;
+    toast(list[0].month + " challan" + (list.length > 1 ? "s" : "") + " updated in Finance: " + list.slice(0, 3).map(x => x.name + " " + fmt(x.from) + " \u2192 " + fmt(x.to)).join(", ") + (list.length > 3 ? " and " + (list.length - 3) + " more" : ""));
+    if (typeof renderFinance === "function" && curTab === "finance") renderFinance();
+  }, 900); }
+}
+
 /* ---------- Editing the fees of an issued challan (any month) ---------- */
 const feeLineHtml = (label, amt) => '<tr><td><input class="fe-l" value="' + esc(label) + '" placeholder="Description"></td><td class="r"><input class="fe-a" inputmode="decimal" style="width:110px;text-align:right" value="' + esc(amt) + '"></td><td><button class="x-btn" data-h="feerm" title="Remove this line">&times;</button></td></tr>';
 function feeEditHtml(rec) {
@@ -357,7 +399,7 @@ function addArrears(rec, amt) {        /* add (or take off, if negative) an amou
 }
 function addArrearsColumn(rec, amt) {   /* same for the student's Arrears column used for the next challans */
   const st = studentOf(rec), col = state.feeCols.find(c => key(c.name) === "arrears"); if (!st || !col || !amt) return;
-  const v = Math.round((num(st.fees[col.id]) + amt) * 100) / 100; setFee(st, col.id, v > 0 ? String(v) : ""); save();
+  const v = Math.round((num(st.fees[col.id]) + amt) * 100) / 100; setFee(st, col.id, v > 0 ? String(v) : ""); resnap(st); save();
 }
 let lastFeeEdit = null;
 function saveFeeEdit(rec) {
@@ -384,6 +426,7 @@ function saveFeeEdit(rec) {
   /* correct the student's own fees so the next challans are right */
   if (toStudent) { const st = studentOf(rec);
     if (st) items.forEach(([l, a]) => { const col = state.feeCols.find(c => key(c.name) === key(l) && key(c.name) !== "arrears"); if (col && old.get(l) !== a && num(st.fees[col.id]) === old.get(l)) setFee(st, col.id, String(a)); });
+    if (rec.month === curMonthLabel()) resnap(st);    /* this record already has the new amounts */
     save(); }
   rebalanceAdvances(rec.skey);
   histEffects = finEffects(rec.skey, snap).concat([{ id: rec.id, self: true }]);

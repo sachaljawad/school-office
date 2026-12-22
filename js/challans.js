@@ -174,6 +174,7 @@ function recordChallans(list) {
       challanNo: challanNoOf(r), studentId: r.id,
       rollNo: r.rollNo, name: r.name, father: r.father, cls: r.cls, section: r.section, phone: r.phone || "",
       items: lines.map(l => [l.label, l.amount]), total: rowTotal(r), issueDate: S.issueDate, dueDate: S.dueDate,
+      tableLines: lines.map(l => [l.label, l.amount]),     /* what the student table said when recorded */
       fine: num(S.lateFine), fineMode: S.fineMode, fineCap: num(S.fineCap)
     };
     let rec = fin.records.find(x => x.month === month && x.skey === k);
