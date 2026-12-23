@@ -89,6 +89,43 @@ function challanCopy(r, no, copyName, rec, opt) {
   h += '<div class="sign"><div>' + T("Depositor") + "</div><div>" + T("Cashier / Bank Stamp") + "</div></div>";
   return h + "</div>";
 }
+/* ---------- blank challan, filled in by hand when the computer or printer is not available ---------- */
+function blankChallanCopy(copyName) {
+  const S = state.settings, cur = esc(S.currency || ""), blank = '<b class="fill">&nbsp;</b>';
+  const bankLines = [["Bank", S.bankName], ["Branch", S.branch], ["A/C Title", S.accTitle], ["A/C No.", S.accNo]].filter(x => hasVal(x[1]));
+  /* every fee heading the school uses, plus two empty lines for anything else */
+  const heads = state.feeCols.map(c => c.name).filter(hasVal);
+  const rows = heads.length + 2;
+  let h = '<div class="copy blank-copy' + (rows > 8 ? " dense" : "") + (rows > 11 ? " xdense" : "") + '">';
+  if (copyName) h += '<div class="copy-tag">' + T(copyName) + "</div>";
+  h += '<div class="sch">' + (logo ? '<img src="' + logo + '" alt="">' : "") + '<div class="t"><b>' + esc(S.schoolName) + "</b>" +
+       (hasVal(S.address) ? "<span>" + esc(S.address) + "</span>" : "") + (hasVal(S.phone) ? "<span>" + esc(S.phone) + "</span>" : "") + "</div>" +
+       (logo ? '<div style="width:13mm"></div>' : "") + "</div>";
+  if (bankLines.length) h += '<div class="bank">' + bankLines.map(x => "<div><i>" + T(x[0]) + ":</i><b>" + esc(x[1]) + "</b></div>").join("") + "</div>";
+  h += '<div class="kv">' +
+       "<div><i>" + T("Challan No.") + "</i>" + blank + "</div><div><i>" + T("Fee Month") + "</i>" + blank + "</div>" +
+       "<div><i>" + T("Issue Date") + "</i>" + blank + "</div><div><i>" + T("Due Date") + "</i>" + blank + "</div>" +
+       '<div class="full"><i>' + T("Student Name") + "</i>" + blank + '</div><div class="full"><i>' + T("Father Name") + "</i>" + blank + "</div>" +
+       "<div><i>" + T("Roll / GR No.") + "</i>" + blank + "</div><div><i>" + T("Class / Section") + "</i>" + blank + "</div></div>";
+  h += '<table class="fees"><thead><tr><th class="sn">#</th><th>' + T("Description") + '</th><th class="a">' + T("Amount") + " (" + cur + ")</th></tr></thead><tbody>";
+  heads.forEach((l, i) => h += '<tr><td class="sn">' + (i + 1) + "</td><td>" + esc(l) + '</td><td class="a"></td></tr>');
+  for (let i = 0; i < 2; i++) h += '<tr><td class="sn">' + (heads.length + i + 1) + '</td><td></td><td class="a"></td></tr>';
+  h += '<tr class="tot"><td></td><td>' + T("Total Payable") + '</td><td class="a"></td></tr></tbody></table>';
+  h += '<div class="words"><b>' + T("In words") + ':</b> <span class="fill-line"></span></div>';
+  if (num(S.lateFine)) h += '<div class="late">' + T("Payable after due date") + ': <span class="fill-line short"></span> ' + (S.fineMode === "daily" ? "+ " + esc(fineText()) + " fine" : "(incl. fine " + cur + " " + fmt(num(S.lateFine)) + ")") + "</div>";
+  if (hasVal(S.notes)) h += '<div class="notes">' + esc(S.notes) + "</div>";
+  h += '<div class="sign"><div>' + T("Depositor") + "</div><div>" + T("Cashier / Bank Stamp") + "</div></div>";
+  return h + "</div>";
+}
+function printBlankChallans() {
+  const copies = String(state.settings.copies || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3); if (!copies.length) copies.push("");
+  $("#printArea").innerHTML = '<div class="pages"><div class="page">' + copies.map(c => blankChallanCopy(c)).join('<div class="cut"></div>') + "</div></div>";
+  document.body.classList.add("print-doc");
+  $("#pageSize").textContent = "@page{size:A4 landscape;margin:0}";
+  setTimeout(() => window.print(), 80);
+}
+$("#blankBtn").onclick = printBlankChallans;
+
 /* advance money shown on the challan: already moved onto this month's record, or about to be */
 function challanCredit(r, total) {
   const rec = fin.records.find(x => x.month === curMonthLabel() && x.skey === skey(r));

@@ -18,6 +18,7 @@ I built it in a day for my family's village school, where challans were typed by
 - Expenses, daily cash, monthly reports and charts
 - Payroll with payslips, advances and attendance-based deductions
 - Month end in one step: **Start next month** adds every unpaid fee to Arrears and moves the fee month, issue date and due date forward
+- **Print blank challan**: a challan with the school's logo, bank details and fee headings, to fill in by hand when the computer or printer is not available
 - Earlier months' challans can be reprinted exactly as issued, stamped **PAID** or **CARRIED FORWARD**
 - Correct an issued challan in any earlier month: fix wrong fee amounts or wrongly entered payments. Advances and arrears on later challans are worked out again, the student table can be fixed at the same time, and revised challans can be printed
 - Advance fees: record money paid ahead for any student (with a receipt); it is taken off their next challans automatically
