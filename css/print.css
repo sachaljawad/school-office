@@ -131,3 +131,12 @@ table.fees tr.tot td{font-weight:700;font-size:1.09em;background:#f2f2f2;-webkit
 .stamp.st-paid{color:#0b7a2a;border-color:#0b7a2a}
 .stamp.st-carried{color:#b4231a;border-color:#b4231a}
 .stamp.st-unpaid{color:#8a5a00;border-color:#8a5a00}
+
+/* blank challan to fill in by hand */
+.copy.blank-copy{font-size:8pt;line-height:1.25}
+.blank-copy .kv b.fill{display:block;min-height:3.2mm}
+.blank-copy table.fees td{height:5mm}
+.copy.blank-copy .sign{padding-top:7mm}
+.blank-copy .words{white-space:nowrap}
+.blank-copy .fill-line{display:inline-block;border-bottom:1px solid #555;width:68%;height:3.2mm;vertical-align:bottom}
+.blank-copy .fill-line.short{width:28%}
